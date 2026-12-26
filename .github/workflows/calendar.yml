@@ -1,0 +1,26 @@
+name: Refresh economic calendar
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download this week's calendar
+        run: |
+          curl -fsSL --retry 2 --retry-delay 60 -o /tmp/calendar.json https://nfs.faireconomy.media/ff_calendar_thisweek.json
+          jq -e 'type == "array" and length > 0' /tmp/calendar.json > /dev/null
+          mv /tmp/calendar.json calendar.json
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add calendar.json
+          git diff --cached --quiet || (git commit -m "Update economic calendar" && git push)
