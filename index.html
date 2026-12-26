@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kodak Journal — Price-Action Trading Journal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            kj: {
+              bg: '#0b0a14',
+              card: '#131124',
+              card2: '#191630',
+              border: '#231e3d',
+              accent: '#7c3aed',
+              accentLight: '#a78bfa',
+              profit: '#10b981',
+              loss: '#ef4444'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      background-color: #0b0a14;
+      color: #f3f0ff;
+      font-family: 'Inter', system-ui, sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0a14; }
+    ::-webkit-scrollbar-thumb { background: #2d2650; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: #7c3aed; }
+ 
+    /* Trade History Selection Mode */
+    .select-col { display: none; }
+    table.select-mode .select-col { display: table-cell; }
+ 
+    /* Subtle radial glow */
+    .bg-mesh {
+      background-image:
+        radial-gradient(circle at 12% 10%, rgba(124, 58, 237, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 85%, rgba(167, 139, 250, 0.08), transparent 38%);
+    }
+ 
+    /* Hide scrollbar for horizontal nav on mobile */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+ 
+    /* Drawing Overlay Canvas */
+    #drawCanvas { touch-action: none; }
+    .tool-btn.active {
+      background: rgba(124, 58, 237, 0.35);
+      border-color: #a78bfa;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(124, 58, 237, 0.45);
+    }
+    .swatch-btn.active {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+      transform: scale(1.1);
+    }
+  </style>
+</head>
+<body class="bg-kj-bg bg-mesh text-slate-100 antialiased">
+ 
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-40 border-b border-kj-border bg-[#0b0a14]/90 backdrop-blur-md">
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+      <!-- Brand -->
+      <div class="flex items-center gap-2.5 shrink-0 cursor-pointer" onclick="switchTab('dashboard')">
+        <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet-600 to-purple-400 shadow-lg shadow-violet-900/40">
+          <svg class="h-5 w-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+          </svg>
+        </div>
+        <div class="leading-tight">
+          <div class="text-sm font-extrabold tracking-tight text-white">Kodak Journal</div>
+          <div class="text-[10px] font-medium uppercase tracking-widest text-violet-400">Price Action</div>
+        </div>
+      </div>
+ 
+      <!-- 5-Tab Navigation -->
+      <nav class="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-xl border border-kj-border bg-kj-card p-1" aria-label="Primary">
+        <button data-tab="dashboard" class="nav-tab flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap bg-kj-accent text-white shadow">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v2a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 12a1 1 0 011-1h4a1 1 0 011 1v7a1 1 0 01-1 1h-4a1 1 0 01-1-1v-7z"/></svg>
+          Dashboard
+        </button>
+        <button data-tab="chart" class="nav-tab flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-slate-400 hover:text-white">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"/></svg>
+          Chart
+        </button>
+        <button data-tab="trades" class="nav-tab flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-slate-400 hover:text-white">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          Trades
+        </button>
+        <button data-tab="share" class="nav-tab flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-slate-400 hover:text-white">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+          Share
+        </button>
+        <button data-tab="news" class="nav-tab flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-all whitespace-nowrap text-slate-400 hover:text-white">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2"/></svg>
+          News
+        </button>
+      </nav>
+ 
+      <!-- Editable User Name Badge + Sign Out -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="userBadgeBtn" title="Click to edit your display name" class="flex items-center gap-2 shrink-0 rounded-full border border-kj-border bg-kj-card px-2.5 py-1.5 hover:border-violet-500/70 transition-colors">
+          <span id="userAvatar" class="flex h-6 w-6 items-center justify-center rounded-full bg-violet-600/30 text-[11px] font-bold text-violet-300 border border-violet-500/40">K</span>
+          <span id="userNameDisplay" class="hidden sm:inline text-xs font-semibold text-slate-200 max-w-[120px] truncate">Kodak Trader</span>
+        </button>
+        <button id="signOutBtn" title="Sign out and switch account" class="flex items-center gap-1.5 rounded-full border border-kj-border bg-kj-card px-3 py-1.5 text-xs font-semibold text-slate-300 hover:border-rose-500/60 hover:text-rose-300 transition-colors">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+          <span class="hidden sm:inline">Sign Out</span>
+        </button>
+      </div>
+    </div>
+  </header>
+ 
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6 pb-20">
+ 
+    <!-- ========== TAB 1: DASHBOARD ========== -->
+    <section id="tab-dashboard" class="tab-panel space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight text-white">Performance Dashboard</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Chronological pure price-action analytics &amp; execution calendar</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="syncModeBadge" class="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-[11px] font-semibold text-violet-300">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Local Storage Mode
+          </span>
+          <button onclick="openTradeModal()" class="inline-flex items-center gap-2 rounded-xl bg-kj-accent hover:bg-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-violet-900/40 transition-all">
+            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+            Add Trade
+          </button>
+        </div>
+      </div>
+ 
+      <!-- Top KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-4 sm:p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Net P&amp;L ($)</div>
+          <div id="kpiNetPnl" class="mt-2 text-2xl sm:text-3xl font-extrabold text-white">$0.00</div>
+          <div id="kpiNetSub" class="mt-1 text-xs text-slate-500">All logged trades</div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-4 sm:p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Win Rate</div>
+          <div id="kpiWinRate" class="mt-2 text-2xl sm:text-3xl font-extrabold text-violet-400">0.0%</div>
+          <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#231e3d]">
+            <div id="kpiWinBar" class="h-full rounded-full bg-gradient-to-r from-violet-600 to-emerald-400 transition-all duration-500" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-4 sm:p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Profit Factor</div>
+          <div id="kpiPF" class="mt-2 text-2xl sm:text-3xl font-extrabold text-white">0.00</div>
+          <div id="kpiPFSub" class="mt-1 text-xs text-slate-500">Gross win / loss</div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-4 sm:p-5">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Trades</div>
+          <div id="kpiCounts" class="mt-2 text-2xl sm:text-3xl font-extrabold text-white">0</div>
+          <div id="kpiCountsSub" class="mt-1 text-xs text-slate-400">0W · 0L · 0BE</div>
+        </div>
+      </div>
+ 
+      <!-- Secondary Metrics Row -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-3.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Average Win</div>
+          <div id="kpiAvgWin" class="mt-1.5 text-lg font-extrabold text-emerald-400">$0.00</div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-3.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Average Loss</div>
+          <div id="kpiAvgLoss" class="mt-1.5 text-lg font-extrabold text-rose-400">$0.00</div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-3.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Avg Win / Loss</div>
+          <div id="kpiWinLossRatio" class="mt-1.5 text-lg font-extrabold text-violet-300">0.00</div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-3.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Expectancy</div>
+          <div id="kpiExpectancy" class="mt-1.5 text-lg font-extrabold text-white">$0.00</div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-3.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Best Trade</div>
+          <div id="kpiBestTrade" class="mt-1.5 text-lg font-extrabold text-emerald-400">$0.00</div>
+        </div>
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-3.5">
+          <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Worst Trade</div>
+          <div id="kpiWorstTrade" class="mt-1.5 text-lg font-extrabold text-rose-400">$0.00</div>
+        </div>
+      </div>
+ 
+      <!-- Account rules (prop-firm style) -->
+      <div class="rounded-2xl border border-kj-border bg-kj-card p-5 space-y-4">
+        <div>
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Account Rules</h2>
+          <p class="text-xs text-slate-500">Based on closed trades you log. Max loss is measured from your starting balance (not trailing).</p>
+        </div>
+        <div id="riskBars" class="grid grid-cols-1 md:grid-cols-4 gap-3"></div>
+        <details>
+          <summary class="cursor-pointer text-xs font-semibold text-violet-300">Set your limits</summary>
+          <form id="accountForm" class="mt-3 grid grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <label class="block text-xs font-semibold text-slate-400">Starting balance ($)<input id="aBalance" type="number" min="0" step="any" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" /></label>
+<label class="block text-xs font-semibold text-slate-400">Profit target ($)<input id="aTarget" type="number" min="0" step="any" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" /></label>
+<label class="block text-xs font-semibold text-slate-400">Daily loss limit ($)<input id="aDaily" type="number" min="0" step="any" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" /></label>
+<label class="block text-xs font-semibold text-slate-400">Max loss limit ($)<input id="aMax" type="number" min="0" step="any" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" /></label>
+ 
+            <button type="submit" class="rounded-xl bg-kj-accent px-4 py-2 text-sm font-bold text-white">Save limits</button>
+          </form>
+        </details>
+      </div>
+ 
+      <!-- Discipline + breakdown -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" id="disciplineStats"></div>
+      <div class="rounded-2xl border border-kj-border bg-kj-card p-5">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">What is working</h2>
+          <select id="breakdownBy" class="rounded-xl border border-kj-border bg-kj-bg px-3 py-1.5 text-xs font-semibold text-white">
+            <option value="setup">By setup</option><option value="session">By session</option><option value="weekday">By weekday</option>
+            <option value="emotion">By emotion</option><option value="plan">By plan followed</option><option value="direction">By direction</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-left text-xs sm:text-sm whitespace-nowrap">
+          <thead><tr class="text-[11px] uppercase text-slate-400"><th class="py-2">Group</th><th>Trades</th><th>Win rate</th><th>Avg R</th><th class="text-right">Net P&amp;L</th></tr></thead>
+          <tbody id="breakdownTbody" class="divide-y divide-kj-border/70"></tbody>
+        </table></div>
+      </div>
+ 
+      <!-- Equity Curve + Win Rate Donut -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Cumulative Equity Curve -->
+        <div class="lg:col-span-2 rounded-2xl border border-kj-border bg-kj-card p-5 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Cumulative Equity Curve</h2>
+              <p class="text-xs text-slate-500">Chronological account P&amp;L starting from $0</p>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] text-slate-400">
+              <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-kj-profit"></span>Above $0</span>
+              <span class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-kj-loss"></span>Below $0</span>
+            </div>
+          </div>
+          <div id="equityCurveContainer" class="relative w-full h-[260px] select-none"></div>
+          <div id="equityTooltip" class="pointer-events-none fixed z-50 hidden rounded-xl border border-violet-500/50 bg-[#17132b]/95 px-3 py-2 text-xs shadow-2xl backdrop-blur"></div>
+        </div>
+ 
+        <!-- Win Rate Donut -->
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-5 flex flex-col items-center justify-between">
+          <div class="w-full">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Win Rate Breakdown</h2>
+            <p class="text-xs text-slate-500">Distribution by trade outcome</p>
+          </div>
+          <div class="relative my-4 flex items-center justify-center">
+            <svg width="180" height="180" viewBox="0 0 180 180" id="donutSvg">
+              <circle cx="90" cy="90" r="68" fill="none" stroke="#231e3d" stroke-width="20"></circle>
+              <circle id="donutWinArc" cx="90" cy="90" r="68" fill="none" stroke="#10b981" stroke-width="20" stroke-linecap="round" stroke-dasharray="0 427" transform="rotate(-90 90 90)" class="transition-all duration-700"></circle>
+              <circle id="donutLossArc" cx="90" cy="90" r="68" fill="none" stroke="#ef4444" stroke-width="20" stroke-linecap="butt" stroke-dasharray="0 427" transform="rotate(-90 90 90)" class="transition-all duration-700"></circle>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span id="donutCenterPct" class="text-3xl font-extrabold text-white">0%</span>
+              <span class="text-[10px] font-semibold uppercase tracking-widest text-slate-400">Win Rate</span>
+            </div>
+          </div>
+          <div class="grid w-full grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl border border-emerald-500/20 bg-emerald-500/5 py-2">
+              <div id="donutWins" class="text-sm font-bold text-emerald-400">0</div>
+              <div class="text-[10px] text-slate-400">Wins</div>
+            </div>
+            <div class="rounded-xl border border-rose-500/20 bg-rose-500/5 py-2">
+              <div id="donutLosses" class="text-sm font-bold text-rose-400">0</div>
+              <div class="text-[10px] text-slate-400">Losses</div>
+            </div>
+            <div class="rounded-xl border border-slate-500/20 bg-slate-500/5 py-2">
+              <div id="donutBE" class="text-sm font-bold text-slate-300">0</div>
+              <div class="text-[10px] text-slate-400">BE</div>
+            </div>
+          </div>
+        </div>
+      </div>
+ 
+      <!-- Most Traded Pairs + Monthly P&L Calendar -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Most Traded Pairs -->
+        <div class="rounded-2xl border border-kj-border bg-kj-card p-5 flex flex-col">
+          <div class="mb-4">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Most Traded Pairs</h2>
+            <p class="text-xs text-slate-500">Volume, win rate &amp; net P&amp;L per instrument</p>
+          </div>
+          <div id="mostTradedPairsList" class="space-y-3.5 flex-1"></div>
+        </div>
+ 
+        <!-- Monthly P&L Calendar -->
+        <div class="lg:col-span-2 rounded-2xl border border-kj-border bg-kj-card p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Monthly P&amp;L Calendar</h2>
+              <p class="text-xs text-slate-500">Daily net profit, loss, and execution count</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="calPrevBtn" class="rounded-lg border border-kj-border bg-kj-card2 px-3 py-1.5 text-xs font-semibold hover:border-violet-500 transition-colors">&larr; Prev</button>
+              <span id="calMonthTitle" class="min-w-[140px] text-center text-sm font-bold text-white">December 2026</span>
+              <button id="calNextBtn" class="rounded-lg border border-kj-border bg-kj-card2 px-3 py-1.5 text-xs font-semibold hover:border-violet-500 transition-colors">Next &rarr;</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-7 gap-1.5 sm:gap-2 text-center text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+          </div>
+          <div id="calendarGrid" class="grid grid-cols-7 gap-1.5 sm:gap-2"></div>
+        </div>
+      </div>
+ 
+      <!-- Recent Trade History -->
+      <div class="rounded-2xl border border-kj-border bg-kj-card overflow-hidden">
+        <div class="flex items-center justify-between border-b border-kj-border px-5 py-4">
+          <div>
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Recent Trade History</h2>
+            <p class="text-xs text-slate-500">Your latest logged price-action setups</p>
+          </div>
+          <button onclick="switchTab('trades')" class="rounded-xl border border-violet-500/40 bg-violet-500/10 px-3 py-1.5 text-xs font-semibold text-violet-300 hover:bg-violet-500/20 transition-colors">
+            View All &rarr;
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse whitespace-nowrap">
+            <thead>
+              <tr class="border-b border-kj-border bg-[#17142b] text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <th class="px-5 py-3">Date</th>
+                <th class="px-5 py-3">Pair</th>
+                <th class="px-5 py-3">Direction</th>
+                <th class="px-5 py-3">Result</th>
+                <th class="px-5 py-3">P&amp;L ($)</th>
+                <th class="px-5 py-3">RR</th>
+                <th class="px-5 py-3">Setup / Notes</th>
+              </tr>
+            </thead>
+            <tbody id="recentTradesTbody" class="divide-y divide-kj-border/70 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+ 
+    <!-- ========== TAB 2: CHART ========== -->
+    <section id="tab-chart" class="tab-panel hidden">
+      <div class="rounded-2xl border border-kj-border bg-kj-card p-2">
+        <div id="tvChart" class="h-[75vh] min-h-[560px] w-full"></div>
+      </div>
+    </section>
+ 
+    <!-- ========== TAB 3: TRADES ========== -->
+    <section id="tab-trades" class="tab-panel hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-extrabold tracking-tight text-white">Trade History</h1>
+          <p class="text-xs sm:text-sm text-slate-400">Pure price-action trade log — zero clutter</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="deleteSelectedBtn" class="hidden rounded-xl border border-rose-500/50 bg-rose-500/15 px-3.5 py-2 text-xs sm:text-sm font-semibold text-rose-300 hover:bg-rose-500/25 transition-colors">
+            Delete Selected (0)
+          </button>
+          <button id="toggleSelectModeBtn" class="rounded-xl border border-kj-border bg-kj-card px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:border-violet-500 transition-colors">
+            Select
+          </button>
+          <button id="exportCsvBtn" class="rounded-xl border border-kj-border bg-kj-card px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-200 hover:border-violet-500 transition-colors">
+            Export CSV
+          </button>
+          <button onclick="openTradeModal()" class="inline-flex items-center gap-1.5 rounded-xl bg-kj-accent hover:bg-violet-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-violet-900/40 transition-all">
+            + Add Trade
+          </button>
+        </div>
+      </div>
+ 
+      <!-- Controls Toolbar -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-2xl border border-kj-border bg-kj-card p-3.5">
+        <div class="relative">
+          <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/></svg>
+          <input id="tradeSearchInput" type="text" placeholder="Search ticker / pair / notes..." class="w-full rounded-xl border border-kj-border bg-kj-bg pl-9 pr-3 py-2 text-xs sm:text-sm text-white placeholder-slate-500 focus:border-violet-500 focus:outline-none" />
+        </div>
+        <select id="tradeTimeframeFilter" class="w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-xs sm:text-sm font-semibold text-slate-200 focus:border-violet-500 focus:outline-none">
+          <option value="all">All Time</option>
+          <option value="today">Today</option>
+          <option value="week">This Week</option>
+          <option value="month">This Month</option>
+          <option value="30d">Last 30 Days</option>
+          <option value="90d">Last 90 Days</option>
+        </select>
+        <select id="tradeDirectionFilter" class="w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-xs sm:text-sm font-semibold text-slate-200 focus:border-violet-500 focus:outline-none">
+          <option value="all">All Directions</option>
+          <option value="LONG">Long Only</option>
+          <option value="SHORT">Short Only</option>
+        </select>
+        <select id="tradeOutcomeFilter" class="w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-xs sm:text-sm font-semibold text-slate-200 focus:border-violet-500 focus:outline-none">
+          <option value="all">All Outcomes</option>
+          <option value="WIN">Win Only</option>
+          <option value="LOSS">Loss Only</option>
+          <option value="BE">Break Even (BE)</option>
+        </select>
+      </div>
+ 
+      <div class="rounded-2xl border border-kj-border bg-kj-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table id="tradesTable" class="w-full text-left border-collapse whitespace-nowrap">
+            <thead>
+              <tr class="border-b border-kj-border bg-[#17142b] text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <th class="select-col w-10 px-4 py-3.5">
+                  <input id="selectAllCheckbox" type="checkbox" class="h-4 w-4 rounded accent-violet-600 cursor-pointer" aria-label="Select all trades" />
+                </th>
+                <th class="px-4 py-3.5">Date</th>
+                <th class="px-4 py-3.5">Pair</th>
+                <th class="px-4 py-3.5">Direction</th>
+                <th class="px-4 py-3.5">Result</th>
+                <th class="px-4 py-3.5">P&amp;L ($)</th>
+                <th class="px-4 py-3.5">RR</th>
+                <th class="px-4 py-3.5">Setup / Notes</th>
+                <th class="px-4 py-3.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="tradesTbody" class="divide-y divide-kj-border/70 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+ 
+    <!-- ========== TAB 4: SHARE (Bybit-Style 4:5 Card Generator) ========== -->
+    <section id="tab-share" class="tab-panel hidden space-y-5">
+      <div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Share P&amp;L Card</h1>
+        <p class="text-xs sm:text-sm text-slate-400">Bybit-style 4:5 (1080×1350) high-resolution card with embedded cumulative equity curve</p>
+      </div>
+ 
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Controls Panel -->
+        <div class="lg:col-span-5 space-y-5 rounded-2xl border border-kj-border bg-kj-card p-5">
+          <div>
+            <div class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Color Theme</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-theme="auto" class="share-theme-btn rounded-xl border border-violet-500 bg-violet-500/20 px-3 py-2 text-xs font-semibold text-white">Auto (P&amp;L)</button>
+              <button data-theme="violet" class="share-theme-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-violet-500">Royal Violet</button>
+              <button data-theme="gold" class="share-theme-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-amber-500">Obsidian Gold</button>
+              <button data-theme="cyan" class="share-theme-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-cyan-500">Midnight Cyan</button>
+            </div>
+          </div>
+ 
+          <div>
+            <div class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Timeframe</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-range="week" class="share-range-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-violet-500">This Week</button>
+              <button data-range="month" class="share-range-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-violet-500">This Month</button>
+              <button data-range="30d" class="share-range-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-violet-500">Last 30D</button>
+              <button data-range="all" class="share-range-btn rounded-xl border border-violet-500 bg-violet-500/20 px-3 py-2 text-xs font-semibold text-white">All Time</button>
+            </div>
+          </div>
+ 
+          <div>
+            <div class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-400">Hero Metric</div>
+            <div class="grid grid-cols-2 gap-2">
+              <button data-metric="pnl" class="share-metric-btn rounded-xl border border-violet-500 bg-violet-500/20 px-3 py-2 text-xs font-semibold text-white">Net P&amp;L ($)</button>
+              <button data-metric="rr" class="share-metric-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300 hover:border-violet-500">Total R</button>
+            </div>
+          </div>
+ 
+          <label class="flex items-center justify-between rounded-xl border border-kj-border bg-kj-card2 px-4 py-3 cursor-pointer">
+            <div>
+              <div class="text-xs font-bold text-white">Hide $ Amounts</div>
+              <div class="text-[11px] text-slate-400">Masks exact dollar values for privacy</div>
+            </div>
+            <input id="shareHideAmounts" type="checkbox" class="h-4 w-4 accent-violet-600 cursor-pointer" />
+          </label>
+ 
+          <div class="rounded-xl border border-kj-border bg-[#0f0d1c] px-4 py-3 text-xs text-slate-400">
+            Trader name <strong id="shareUserNamePreview" class="text-violet-300">Kodak Trader</strong> is automatically rendered on the card header and footer.
+          </div>
+ 
+          <div class="grid grid-cols-2 gap-3 pt-1">
+            <button id="downloadPngBtn" class="flex items-center justify-center gap-2 rounded-xl bg-kj-accent hover:bg-violet-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-violet-900/40 transition-all">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+              Download PNG
+            </button>
+            <button id="copyImageBtn" class="flex items-center justify-center gap-2 rounded-xl border border-kj-border bg-kj-card2 hover:border-violet-500 px-4 py-3 text-sm font-bold text-white transition-all">
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+              Copy Image
+            </button>
+          </div>
+        </div>
+ 
+        <!-- Canvas Preview (Locked 4:5 Portrait) -->
+        <div class="lg:col-span-7 flex justify-center">
+          <div class="w-full max-w-[440px] rounded-2xl border border-kj-border bg-[#090812] p-3 shadow-2xl">
+            <canvas id="shareCanvas" width="1080" height="1350" class="w-full h-auto rounded-xl block"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+ 
+    <!-- ========== TAB 5: NEWS ========== -->
+    <section id="tab-news" class="tab-panel hidden space-y-5">
+      <div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white">Economic News Calendar</h1>
+        <p id="newsSubtitle" class="text-xs sm:text-sm text-slate-400">Economic releases for FX, indices and metals</p>
+      </div>
+ 
+      <div class="inline-flex gap-1 rounded-xl border border-kj-border bg-kj-card p-1">
+        <button type="button" data-news="week" class="news-view-btn rounded-lg px-4 py-1.5 text-xs font-bold bg-kj-accent text-white">This week</button>
+        <button type="button" data-news="live" class="news-view-btn rounded-lg px-4 py-1.5 text-xs font-bold text-slate-400">Live</button>
+      </div>
+ 
+      <div id="newsWeek" class="space-y-5">
+      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-2xl border border-kj-border bg-kj-card p-3.5">
+        <div id="newsImpactFilters" class="flex flex-wrap gap-1.5"></div>
+        <div id="newsCurrencyFilters" class="flex flex-wrap gap-1.5"></div>
+      </div>
+ 
+      <div class="rounded-2xl border border-kj-border bg-kj-card overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-kj-border bg-[#17142b] text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <th class="px-3 py-3">Time</th>
+                <th class="px-3 py-3">Cur.</th>
+                <th class="px-3 py-3">Impact</th>
+                <th class="px-3 py-3">Event</th>
+                <th class="px-3 py-3 text-right">Forecast</th>
+                <th class="px-3 py-3 text-right">Previous</th>
+              </tr>
+            </thead>
+            <tbody id="newsTbody" class="text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+      </div>
+ 
+      <div id="newsLive" class="hidden rounded-2xl border border-kj-border bg-kj-card p-2">
+        <div id="liveCalendar" class="h-[640px] w-full"></div>
+      </div>
+    </section>
+ 
+  </main>
+ 
+  <!-- ==================== MODALS ==================== -->
+ 
+  <!-- Add / Edit Trade Modal (Pure Price Action: Date, Pair, Direction, Result, P&L, RR, Setup/Notes ONLY) -->
+  <div id="tradeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-lg max-h-[92vh] overflow-y-auto rounded-2xl border border-kj-border bg-kj-card p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="tradeModalTitle" class="text-lg font-extrabold text-white">Add Trade</h3>
+        <button onclick="closeTradeModal()" class="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white">&times;</button>
+      </div>
+      <form id="tradeForm" class="space-y-4">
+        <input type="hidden" id="tId" />
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-semibold text-slate-400">
+            Date
+            <input id="tDate" type="date" required class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-400">
+            Pair
+            <input id="tPair" type="text" list="pairOptions" required placeholder="XAUUSD" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm uppercase text-white focus:border-violet-500 focus:outline-none" />
+            <datalist id="pairOptions">
+              <option value="EURUSD"></option><option value="GBPUSD"></option><option value="USDJPY"></option>
+              <option value="XAUUSD"></option><option value="GBPJPY"></option><option value="AUDUSD"></option>
+              <option value="USDCAD"></option><option value="USDCHF"></option><option value="NZDUSD"></option>
+              <option value="EURJPY"></option><option value="EURGBP"></option><option value="NAS100"></option>
+              <option value="SPX500"></option><option value="US30"></option>
+            </datalist>
+          </label>
+          <label class="block text-xs font-semibold text-slate-400">
+            Direction
+            <select id="tDirection" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none">
+              <option value="LONG">Long</option>
+              <option value="SHORT">Short</option>
+            </select>
+          </label>
+          <label class="block text-xs font-semibold text-slate-400">
+            Result
+            <select id="tResult" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none">
+              <option value="WIN">Win</option>
+              <option value="LOSS">Loss</option>
+              <option value="BE">BE (Break Even)</option>
+            </select>
+          </label>
+          <label class="block text-xs font-semibold text-slate-400">
+            P&amp;L ($)
+            <input id="tPnl" type="number" step="0.01" placeholder="e.g. 450 or -180" required class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-400">
+            RR (Risk-to-Reward)
+            <input id="tRR" type="number" step="0.1" min="0" placeholder="2.5" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" />
+          </label>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-semibold text-slate-400">Session<select id="tSession" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"><option value="">—</option><option>Asia</option><option>London</option><option>New York</option><option>London Close</option></select></label>
+ 
+          <label class="block text-xs font-semibold text-slate-400">Setup<input id="tSetup" list="setupOptions" maxlength="40" placeholder="e.g. Liquidity sweep" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none" /><datalist id="setupOptions"></datalist></label>
+          <label class="block text-xs font-semibold text-slate-400">Emotion<select id="tEmotion" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"><option value="">—</option><option>Calm</option><option>Confident</option><option>Hesitant</option><option>Anxious</option><option>FOMO</option><option>Revenge</option><option>Bored</option></select></label>
+<label class="block text-xs font-semibold text-slate-400">Followed your plan?<select id="tPlan" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"><option value="">—</option><option>Yes</option><option>No</option></select></label>
+ 
+        </div>
+        <div class="text-xs font-semibold text-slate-400">
+          Chart screenshot
+          <input id="tImage" type="file" accept="image/*" class="mt-1 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-violet-600 file:px-3 file:py-2 file:text-white" />
+          <img id="tImagePreview" alt="Screenshot preview" class="hidden mt-2 max-h-40 rounded-xl border border-kj-border" />
+          <button type="button" id="tImageRemove" class="hidden mt-1 text-rose-400">Remove screenshot</button>
+        </div>
+        <label class="block text-xs font-semibold text-slate-400">
+          Setup / Notes
+          <textarea id="tNotes" rows="3" placeholder="HTF bias, liquidity sweep, structure shift..." class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2 text-sm text-white focus:border-violet-500 focus:outline-none"></textarea>
+        </label>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeTradeModal()" class="rounded-xl border border-kj-border px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-white/5">Cancel</button>
+          <button id="tSaveBtn" type="submit" class="rounded-xl bg-kj-accent hover:bg-violet-600 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-violet-900/40">Save Trade</button>
+        </div>
+      </form>
+    </div>
+  </div>
+ 
+  <!-- Trade Card -->
+  <div id="viewModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div id="viewCard" class="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-kj-border bg-kj-card p-5 shadow-2xl"></div>
+  </div>
+ 
+  <!-- User Name Modal -->
+  <div id="userModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm rounded-2xl border border-kj-border bg-kj-card p-6 shadow-2xl">
+      <h3 class="text-base font-extrabold text-white mb-1">Trader Display Name</h3>
+      <p class="text-xs text-slate-400 mb-4">This name appears on your profile badge and Share P&amp;L cards.</p>
+      <input id="userNameInput" type="text" maxlength="28" class="w-full rounded-xl border border-kj-border bg-kj-bg px-3 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none mb-4" placeholder="Kodak Trader" />
+      <div class="flex justify-end gap-2">
+        <button id="cancelUserModal" class="rounded-xl border border-kj-border px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5">Cancel</button>
+        <button id="saveUserModal" class="rounded-xl bg-kj-accent hover:bg-violet-600 px-4 py-2 text-xs font-bold text-white">Save Name</button>
+      </div>
+    </div>
+  </div>
+ 
+  <!-- Custom Confirm Modal -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-sm rounded-2xl border border-kj-border bg-kj-card p-6 shadow-2xl">
+      <h3 id="confirmTitle" class="text-base font-extrabold text-white mb-2">Confirm Action</h3>
+      <p id="confirmMsg" class="text-sm text-slate-400 mb-5"></p>
+      <div class="flex justify-end gap-2">
+        <button id="confirmCancelBtn" class="rounded-xl border border-kj-border px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5">Cancel</button>
+        <button id="confirmOkBtn" class="rounded-xl bg-rose-600 hover:bg-rose-500 px-4 py-2 text-xs font-bold text-white">Delete</button>
+      </div>
+    </div>
+  </div>
+ 
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 pointer-events-none translate-y-4 opacity-0 rounded-xl border border-violet-500/50 bg-[#1a1533] px-4 py-2.5 text-xs font-semibold text-white shadow-2xl transition-all duration-200"></div>
+ 
+  <!-- ==================== AUTHENTICATION OVERLAY ==================== -->
+  <div id="authOverlay" class="fixed inset-0 z-[100] hidden items-center justify-center bg-[#0b0a14]/95 backdrop-blur-xl p-4 bg-mesh overflow-y-auto">
+    <div class="w-full max-w-md rounded-3xl border border-kj-border bg-[#131124]/95 p-6 sm:p-8 shadow-2xl shadow-violet-950/50 my-auto">
+      <div class="flex flex-col items-center text-center mb-6">
+        <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-purple-400 shadow-lg shadow-violet-900/50 mb-3">
+          <svg class="h-6 w-6 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M14 7h7v7" />
+          </svg>
+        </div>
+        <h2 class="text-2xl font-extrabold tracking-tight text-white">Kodak Journal</h2>
+        <p class="text-xs text-slate-400 mt-1">Sign in to access your private trading journal &amp; charts</p>
+      </div>
+ 
+      <!-- Sign In / Sign Up / Reset Switcher -->
+      <div class="grid grid-cols-2 gap-1.5 rounded-xl border border-kj-border bg-[#0b0a14] p-1 mb-5">
+        <button id="authTabSignIn" type="button" class="rounded-lg py-2 text-xs font-bold transition-all bg-kj-accent text-white shadow">Sign In</button>
+        <button id="authTabSignUp" type="button" class="rounded-lg py-2 text-xs font-bold transition-all text-slate-400 hover:text-white">Sign Up</button>
+      </div>
+ 
+      <div id="authError" class="hidden mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs font-medium text-rose-300"></div>
+      <div id="authInfo" class="hidden mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-300"></div>
+ 
+      <!-- Sign In Form -->
+      <form id="signInForm" class="space-y-4" autocomplete="on">
+        <label class="block text-xs font-semibold text-slate-400">
+          Email
+          <input id="siIdentifier" name="email" type="email" autocomplete="email" required placeholder="trader@example.com" class="mt-1.5 w-full rounded-xl border border-kj-border bg-kj-bg px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none" />
+        </label>
+        <label class="block text-xs font-semibold text-slate-400">
+          Password
+          <input id="siPassword" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" class="mt-1.5 w-full rounded-xl border border-kj-border bg-kj-bg px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none" />
+        </label>
+        <div class="flex items-center justify-between">
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="siRemember" type="checkbox" checked class="h-4 w-4 rounded accent-violet-600 cursor-pointer" />
+            <span>Remember me</span>
+          </label>
+          <button type="button" id="forgotPwBtn" class="text-xs font-semibold text-violet-400 hover:text-violet-300">Forgot password?</button>
+        </div>
+        <button type="submit" class="w-full rounded-xl bg-kj-accent hover:bg-violet-600 py-3 text-sm font-bold text-white shadow-lg shadow-violet-900/40 transition-all">
+          Sign In
+        </button>
+      </form>
+ 
+      <!-- Sign Up Form -->
+      <form id="signUpForm" class="hidden space-y-3.5" autocomplete="on">
+        <label class="block text-xs font-semibold text-slate-400">
+          Display Name
+          <input id="suName" name="name" type="text" maxlength="28" required placeholder="e.g. Alex Carter" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none" />
+        </label>
+        <label class="block text-xs font-semibold text-slate-400">
+          Email
+          <input id="suIdentifier" name="email" type="email" autocomplete="email" required placeholder="trader@example.com" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none" />
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-semibold text-slate-400">
+            Password
+            <input id="suPassword" name="new-password" type="password" autocomplete="new-password" minlength="6" required placeholder="6+ chars" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-400">
+            Confirm
+            <input id="suConfirm" type="password" autocomplete="new-password" minlength="6" required placeholder="Confirm" class="mt-1 w-full rounded-xl border border-kj-border bg-kj-bg px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none" />
+          </label>
+        </div>
+        <label class="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer select-none pt-0.5">
+          <input id="suRemember" type="checkbox" checked class="h-4 w-4 rounded accent-violet-600 cursor-pointer" />
+          <span>Remember me &amp; save password</span>
+        </label>
+        <button type="submit" class="w-full rounded-xl bg-kj-accent hover:bg-violet-600 py-3 text-sm font-bold text-white shadow-lg shadow-violet-900/40 transition-all">
+          Create Account
+        </button>
+      </form>
+ 
+      <!-- Password Reset Form -->
+      <form id="resetForm" class="hidden space-y-4">
+        <p class="text-xs text-slate-400">Enter your email address and we'll send a password reset link (when Firebase is connected).</p>
+        <label class="block text-xs font-semibold text-slate-400">
+          Email
+          <input id="rsEmail" type="email" required placeholder="trader@example.com" class="mt-1.5 w-full rounded-xl border border-kj-border bg-kj-bg px-3.5 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none" />
+        </label>
+        <button type="submit" class="w-full rounded-xl bg-kj-accent hover:bg-violet-600 py-3 text-sm font-bold text-white shadow-lg shadow-violet-900/40 transition-all">
+          Send Reset Link
+        </button>
+        <button type="button" id="backToSignInBtn" class="w-full text-center text-xs font-semibold text-slate-400 hover:text-white">
+          &larr; Back to Sign In
+        </button>
+      </form>
+ 
+      <div class="my-4 flex items-center gap-3">
+        <div class="h-px flex-1 bg-kj-border"></div>
+        <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500">or</span>
+        <div class="h-px flex-1 bg-kj-border"></div>
+      </div>
+ 
+      <button id="demoTraderBtn" type="button" class="w-full rounded-xl border border-violet-500/40 bg-violet-500/10 hover:bg-violet-500/20 py-2.5 text-xs font-bold text-violet-200 transition-all">
+        Continue as Demo Trader
+      </button>
+ 
+      <div class="mt-4 pt-3 border-t border-kj-border text-center text-[11px] text-slate-500">
+        Firebase-ready · Automatic <code class="text-violet-400">localStorage</code> fallback for live preview
+      </div>
+    </div>
+  </div>
+ 
+  <script>
+  (() => {
+    'use strict';
+ 
+    // ==================== FIREBASE CONFIG PLACEHOLDER ====================
+    // Copy these from Firebase console > Project settings > Your apps.
+    // projectId is lowercase with no spaces. Until it is valid, accounts are stored in this browser only.
+    const defaultFirebaseConfig = {
+        apiKey: "AIzaSyC_gMUPgPJeEtvL04JFCKh7PtJyGi-SSkg",
+        authDomain: "kodak-journal.firebaseapp.com",
+        projectId: "kodak-journal",
+        storageBucket: "kodak-journal.firebasestorage.app",
+        messagingSenderId: "789546932496",
+        appId: "1:789546932496:web:a4621137bcef81082d6d95",
+        measurementId: "G-9PTB7DKZ1B"
+    };
+    const isFirebaseConfigured = /^[a-z0-9-]+$/.test(defaultFirebaseConfig.projectId)
+      && !/\s/.test(defaultFirebaseConfig.authDomain);
+    let auth = null, db = null, pendingName = '';
+    if (isFirebaseConfigured && window.firebase) {
+      firebase.initializeApp(defaultFirebaseConfig);
+      auth = firebase.auth();
+      db = firebase.firestore();
+    }
+ 
+    // ==================== STORAGE KEYS & DEMO DATA ====================
+    const USERS_DB_KEY = 'kodak_users_db';
+    const SESSION_KEY = 'kodak_active_session';
+    const SAVED_CREDS_KEY = 'kodak_saved_credentials';
+    const TRADES_KEY_PREFIX = 'kodak_trades_';
+ 
+    // Pure price-action trades: Date, Pair, Direction, Result, P&L, RR, Setup/Notes
+    const SAMPLE_TRADES = [
+      { id: 't1',  date: '2026-12-01', pair: 'EURUSD', direction: 'LONG',  result: 'WIN',  pnl:  420, rr: 2.1, notes: 'Clean London sweep of Asian low + 15m BOS.' },
+      { id: 't2',  date: '2026-12-02', pair: 'XAUUSD', direction: 'SHORT', result: 'LOSS', pnl: -180, rr: 1.0, notes: 'Premature entry before NY 15m candle closure.' },
+      { id: 't3',  date: '2026-12-04', pair: 'GBPJPY', direction: 'LONG',  result: 'WIN',  pnl:  580, rr: 2.9, notes: '4H demand retest with strong bullish displacement.' },
+      { id: 't4',  date: '2026-12-05', pair: 'NAS100', direction: 'LONG',  result: 'WIN',  pnl:  710, rr: 3.2, notes: 'NY open liquidity grab into FVG continuation.' },
+      { id: 't5',  date: '2026-12-08', pair: 'USDJPY', direction: 'SHORT', result: 'BE',   pnl:    0, rr: 0.0, notes: 'Moved to breakeven ahead of CPI release.' },
+      { id: 't6',  date: '2026-12-09', pair: 'XAUUSD', direction: 'LONG',  result: 'LOSS', pnl: -210, rr: 1.0, notes: 'Wicked out on spread spike before expansion.' },
+      { id: 't7',  date: '2026-12-11', pair: 'EURUSD', direction: 'SHORT', result: 'WIN',  pnl:  490, rr: 2.4, notes: 'Bearish order block tap aligned with DXY bounce.' },
+      { id: 't8',  date: '2026-12-14', pair: 'US30',   direction: 'LONG',  result: 'WIN',  pnl:  640, rr: 2.8, notes: 'Clean trend pullback holding prior day high.' },
+      { id: 't9',  date: '2026-12-16', pair: 'GBPUSD', direction: 'SHORT', result: 'LOSS', pnl: -190, rr: 1.0, notes: 'Counter-trend fade against HTF bullish flow.' },
+      { id: 't10', date: '2026-12-18', pair: 'XAUUSD', direction: 'LONG',  result: 'WIN',  pnl:  820, rr: 3.5, notes: 'A+ session high sweep and clean expansion.' },
+      { id: 't11', date: '2026-12-21', pair: 'NAS100', direction: 'SHORT', result: 'WIN',  pnl:  390, rr: 2.0, notes: 'NY session reversal from weekly supply zone.' },
+      { id: 't12', date: '2026-12-22', pair: 'EURUSD', direction: 'LONG',  result: 'WIN',  pnl:  310, rr: 1.8, notes: 'London continuation off 1H bullish breaker.' }
+    ];
+ 
+    // ==================== STATE ====================
+    let currentUser = null;
+    let trades = [];
+    let account = {};
+    let pendingImage = null; // new data URL, '' to remove, null to keep
+    let userName = 'Kodak Trader';
+    let calYear = new Date().getFullYear();
+    let calMonth = new Date().getMonth();
+    let selectMode = false;
+    const selectedIds = new Set();
+ 
+    // Share Card State
+    let shareTheme = 'auto';
+    let shareRange = 'all';
+    let shareMetric = 'pnl';
+    let shareHideAmounts = false;
+ 
+    // ==================== HELPERS ====================
+    const $ = id => document.getElementById(id);
+    const todayStr = () => {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const fmtMoney = (v) => {
+      const abs = Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return (v < 0 ? '-$' : '$') + abs;
+    };
+    const tradeNet = (t) => Number(t.pnl) || 0;
+    const tradeR = (t) => {
+      if (t.result === 'WIN') return Math.abs(Number(t.rr) || 0);
+      if (t.result === 'LOSS') return -1;
+      return 0;
+    };
+ 
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-4');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        el.classList.add('opacity-0', 'translate-y-4');
+        el.classList.remove('opacity-100', 'translate-y-0');
+      }, 2600);
+    }
+ 
+    function confirmAction(title, msg, onOk) {
+      $('confirmTitle').textContent = title;
+      $('confirmMsg').textContent = msg;
+      $('confirmModal').classList.remove('hidden');
+      $('confirmModal').classList.add('flex');
+      const cleanup = () => {
+        $('confirmModal').classList.add('hidden');
+        $('confirmModal').classList.remove('flex');
+        $('confirmOkBtn').onclick = null;
+        $('confirmCancelBtn').onclick = null;
+      };
+      $('confirmCancelBtn').onclick = cleanup;
+      $('confirmOkBtn').onclick = () => { cleanup(); onOk(); };
+    }
+ 
+    function renderUserName() {
+      $('userNameDisplay').textContent = userName;
+      $('userAvatar').textContent = (userName.trim()[0] || 'K').toUpperCase();
+      $('shareUserNamePreview').textContent = userName;
+    }
+ 
+    // ==================== AUTH & STORAGE ====================
+    async function hashPassword(pw) {
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch {}
+      let h = 5381;
+      for (let i = 0; i < pw.length; i++) h = ((h << 5) + h) + pw.charCodeAt(i);
+      return 'fb_' + (h >>> 0).toString(16);
+    }
+ 
+    function loadUsersDB() {
+      try { return JSON.parse(localStorage.getItem(USERS_DB_KEY) || '[]') || []; }
+      catch { return []; }
+    }
+    function saveUsersDB(list) { localStorage.setItem(USERS_DB_KEY, JSON.stringify(list)); }
+    function getTradesKey() { return TRADES_KEY_PREFIX + (currentUser ? currentUser.id : 'demo'); }
+ 
+    const isCloudUser = () => !!(auth && currentUser && currentUser.id !== 'demo');
+ 
+    // New accounts start empty. Only the demo account gets sample trades.
+    function loadTrades() {
+      try {
+        const raw = localStorage.getItem(getTradesKey());
+        if (!raw) return currentUser.id === 'demo' ? [...SAMPLE_TRADES] : [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch { return []; }
+    }
+    function saveTrades() {
+      if (isCloudUser()) {
+        db.collection('users').doc(currentUser.id).set({ trades }, { merge: true })
+          .catch(() => showToast('Could not save to the cloud. Check your connection.'));
+      } else {
+        localStorage.setItem(getTradesKey(), JSON.stringify(trades));
+      }
+    }
+ 
+    function showAuthError(msg) {
+      $('authInfo').classList.add('hidden');
+      const el = $('authError');
+      if (!msg) { el.classList.add('hidden'); return; }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+    function showAuthInfo(msg) {
+      $('authError').classList.add('hidden');
+      const el = $('authInfo');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+ 
+    function setAuthMode(mode) {
+      showAuthError('');
+      $('authInfo').classList.add('hidden');
+      $('signInForm').classList.toggle('hidden', mode !== 'in');
+      $('signUpForm').classList.toggle('hidden', mode !== 'up');
+      $('resetForm').classList.toggle('hidden', mode !== 'reset');
+      $('authTabSignIn').className = mode === 'in'
+        ? 'rounded-lg py-2 text-xs font-bold transition-all bg-kj-accent text-white shadow'
+        : 'rounded-lg py-2 text-xs font-bold transition-all text-slate-400 hover:text-white';
+      $('authTabSignUp').className = mode === 'up'
+        ? 'rounded-lg py-2 text-xs font-bold transition-all bg-kj-accent text-white shadow'
+        : 'rounded-lg py-2 text-xs font-bold transition-all text-slate-400 hover:text-white';
+    }
+ 
+    async function activateUser(user) {
+      currentUser = { id: user.id, email: user.email, displayName: user.displayName };
+      userName = user.displayName;
+      selectedIds.clear();
+      selectMode = false;
+ 
+      if (isCloudUser()) {
+        trades = [];
+        try {
+          const snap = await db.collection('users').doc(user.id).get();
+          trades = (snap.exists && snap.data().trades) || [];
+          account = (snap.exists && snap.data().account) || {};
+        } catch {
+          // Stay on the sign-in screen so an empty list can't overwrite saved trades.
+          currentUser = null;
+          await auth.signOut();
+          showAuthError('Signed in, but your trades could not load. Check that Firestore is enabled and its rules are published.');
+          return;
+        }
+      } else {
+        trades = loadTrades();
+        try { account = JSON.parse(localStorage.getItem('kodak_account_' + user.id) || '{}'); } catch { account = {}; }
+      }
+      fillAccountForm();
+      calYear = new Date().getFullYear();
+      calMonth = new Date().getMonth();
+      switchTab('dashboard');
+ 
+      $('authOverlay').classList.add('hidden');
+      $('authOverlay').classList.remove('flex');
+      $('syncModeBadge').innerHTML = isFirebaseConfigured
+        ? '<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Firebase Sync Active'
+        : '<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Local Storage Mode';
+ 
+      renderUserName();
+      renderDashboard();
+      renderTradesTable();
+      renderShareCard();
+    }
+ 
+    $('authTabSignIn').addEventListener('click', () => setAuthMode('in'));
+    $('authTabSignUp').addEventListener('click', () => setAuthMode('up'));
+    $('forgotPwBtn').addEventListener('click', () => setAuthMode('reset'));
+    $('backToSignInBtn').addEventListener('click', () => setAuthMode('in'));
+ 
+    function showAuthScreen() {
+      setAuthMode('in');
+      $('authOverlay').classList.remove('hidden');
+      $('authOverlay').classList.add('flex');
+    }
+ 
+    function clearLocalSession() {
+      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+ 
+    function startLocalSession(user, remember) {
+      clearLocalSession();
+      const session = { id: user.id, email: user.email, displayName: user.displayName };
+      (remember ? localStorage : sessionStorage).setItem(SESSION_KEY, JSON.stringify(session));
+    }
+ 
+    function authMessage(err) {
+      const messages = {
+        'auth/email-already-in-use': 'Account already exists with that email.',
+        'auth/invalid-credential': 'Incorrect email or password.',
+        'auth/user-not-found': 'Incorrect email or password.',
+        'auth/wrong-password': 'Incorrect email or password.',
+        'auth/weak-password': 'Password must be at least 6 characters.',
+        'auth/invalid-email': 'That email address is not valid.',
+        'auth/too-many-requests': 'Too many attempts. Please wait and try again.',
+        'auth/operation-not-allowed': 'Enable Email/Password sign-in in the Firebase console.',
+        'auth/configuration-not-found': 'Enable Email/Password sign-in in the Firebase console.',
+        'auth/network-request-failed': 'Network error. Check your connection.'
+      };
+      return messages[err.code] || err.message;
+    }
+ 
+    const cloudUnavailable = () => isFirebaseConfigured && !auth;
+    const setPersistence = (remember) => auth.setPersistence(remember ? 'local' : 'session');
+ 
+    $('demoTraderBtn').addEventListener('click', async () => {
+      const demo = { id: 'demo', email: 'demo@kodakjournal.app', displayName: 'Demo Trader' };
+      if (auth) await auth.signOut();
+      startLocalSession(demo, false);
+      await activateUser(demo);
+      showToast('Signed in as Demo Trader');
+    });
+ 
+    $('signUpForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showAuthError('');
+      const displayName = $('suName').value.trim();
+      const email = $('suIdentifier').value.trim().toLowerCase();
+      const pw = $('suPassword').value;
+      const remember = $('suRemember').checked;
+      if (!displayName) return showAuthError('Enter a display name.');
+      if (pw !== $('suConfirm').value) return showAuthError('Passwords do not match.');
+      if (cloudUnavailable()) return showAuthError('Could not reach Firebase. Check your connection and reload.');
+      try {
+        if (auth) {
+          clearLocalSession();
+          await setPersistence(remember);
+          pendingName = displayName;
+          const { user } = await auth.createUserWithEmailAndPassword(email, pw);
+          await user.updateProfile({ displayName });
+        } else {
+          const users = loadUsersDB();
+          if (users.some(u => u.email === email)) return showAuthError('Account already exists with that email.');
+          const newUser = { id: 'u_' + Date.now(), email, displayName, pwHash: await hashPassword(pw) };
+          users.push(newUser);
+          saveUsersDB(users);
+          startLocalSession(newUser, remember);
+          await activateUser(newUser);
+        }
+        $('signUpForm').reset();
+        showToast(`Welcome, ${displayName}!`);
+      } catch (err) { showAuthError(authMessage(err)); }
+    });
+ 
+    $('signInForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showAuthError('');
+      const email = $('siIdentifier').value.trim().toLowerCase();
+      const pw = $('siPassword').value;
+      const remember = $('siRemember').checked;
+      if (cloudUnavailable()) return showAuthError('Could not reach Firebase. Check your connection and reload.');
+      try {
+        if (auth) {
+          clearLocalSession();
+          await setPersistence(remember);
+          await auth.signInWithEmailAndPassword(email, pw);
+        } else {
+          const user = loadUsersDB().find(u => u.email === email);
+          if (!user || user.pwHash !== await hashPassword(pw)) return showAuthError('Incorrect email or password.');
+          startLocalSession(user, remember);
+          await activateUser(user);
+        }
+        $('siPassword').value = '';
+      } catch (err) { showAuthError(authMessage(err)); }
+    });
+ 
+    $('resetForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!auth) return showAuthError('Password reset emails need Firebase to be connected.');
+      try {
+        await auth.sendPasswordResetEmail($('rsEmail').value.trim());
+        showAuthInfo('If that account exists, a reset link has been sent.');
+      } catch (err) { showAuthError(authMessage(err)); }
+    });
+ 
+    $('signOutBtn').addEventListener('click', async () => {
+      clearLocalSession();
+      currentUser = null;
+      trades = [];
+      if (auth) await auth.signOut();
+      showAuthScreen();
+      showToast('Signed out');
+    });
+ 
+    $('userBadgeBtn').addEventListener('click', () => {
+      $('userNameInput').value = userName;
+      $('userModal').classList.remove('hidden');
+      $('userModal').classList.add('flex');
+    });
+    $('cancelUserModal').addEventListener('click', () => {
+      $('userModal').classList.add('hidden');
+      $('userModal').classList.remove('flex');
+    });
+    $('saveUserModal').addEventListener('click', () => {
+      const val = $('userNameInput').value.trim() || 'Kodak Trader';
+      userName = val;
+      if (currentUser) {
+        currentUser.displayName = val;
+        if (isCloudUser()) {
+          auth.currentUser.updateProfile({ displayName: val }).catch(() => showToast('Name not saved'));
+        } else {
+          const users = loadUsersDB();
+          const idx = users.findIndex(u => u.id === currentUser.id);
+          if (idx >= 0) { users[idx].displayName = val; saveUsersDB(users); }
+          const store = localStorage.getItem(SESSION_KEY) ? localStorage : sessionStorage;
+          store.setItem(SESSION_KEY, JSON.stringify(currentUser));
+        }
+      }
+      renderUserName();
+      renderShareCard();
+      $('userModal').classList.add('hidden');
+      $('userModal').classList.remove('flex');
+      showToast(`Name updated to ${val}`);
+    });
+ 
+    // ==================== NAVIGATION ====================
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      $('tab-' + tab).classList.remove('hidden');
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('bg-kj-accent', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('shadow', active);
+        btn.classList.toggle('text-slate-400', !active);
+      });
+      if (tab === 'dashboard') renderDashboard();
+      if (tab === 'chart') loadTradingChart();
+      if (tab === 'trades') renderTradesTable();
+      if (tab === 'share') renderShareCard();
+      if (tab === 'news') loadNewsCalendar();
+    }
+    window.switchTab = switchTab;
+    document.querySelectorAll('.nav-tab').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+ 
+    // ==================== STATS ====================
+    function computeStats(list) {
+      const total = list.length;
+      const winList = list.filter(t => t.result === 'WIN');
+      const lossList = list.filter(t => t.result === 'LOSS');
+      const be = list.filter(t => t.result === 'BE').length;
+      const wins = winList.length;
+      const losses = lossList.length;
+      const grossProfit = list.reduce((s, t) => s + (tradeNet(t) > 0 ? tradeNet(t) : 0), 0);
+      const grossLoss = list.reduce((s, t) => s + (tradeNet(t) < 0 ? Math.abs(tradeNet(t)) : 0), 0);
+      const netPnl = list.reduce((s, t) => s + tradeNet(t), 0);
+      const winRate = (wins + losses) > 0 ? (wins / (wins + losses)) * 100 : 0;
+      const pf = grossLoss > 0 ? grossProfit / grossLoss : (grossProfit > 0 ? 99.99 : 0);
+      const avgWin = wins > 0 ? grossProfit / wins : 0;
+      const avgLoss = losses > 0 ? grossLoss / losses : 0;
+      const winLossRatio = avgLoss > 0 ? avgWin / avgLoss : (avgWin > 0 ? 99.99 : 0);
+      const expectancy = total > 0 ? netPnl / total : 0;
+      const pnls = list.map(tradeNet);
+      const bestTrade = pnls.length ? Math.max(...pnls) : 0;
+      const worstTrade = pnls.length ? Math.min(...pnls) : 0;
+      const totalR = list.reduce((s, t) => s + tradeR(t), 0);
+      return { total, wins, losses, be, grossProfit, grossLoss, netPnl, winRate, pf, avgWin, avgLoss, winLossRatio, expectancy, bestTrade, worstTrade, totalR };
+    }
+ 
+    // ==================== DASHBOARD ====================
+    function renderDashboard() {
+      const st = computeStats(trades);
+      const netEl = $('kpiNetPnl');
+      netEl.textContent = fmtMoney(st.netPnl);
+      netEl.className = 'mt-2 text-2xl sm:text-3xl font-extrabold ' + (st.netPnl > 0 ? 'text-emerald-400' : st.netPnl < 0 ? 'text-rose-400' : 'text-white');
+ 
+      $('kpiWinRate').textContent = st.winRate.toFixed(1) + '%';
+      $('kpiWinBar').style.width = st.winRate.toFixed(1) + '%';
+      $('kpiPF').textContent = st.pf >= 99.99 ? '∞' : st.pf.toFixed(2);
+      $('kpiCounts').textContent = st.total;
+      $('kpiCountsSub').textContent = `${st.wins}W · ${st.losses}L · ${st.be}BE`;
+ 
+      $('kpiAvgWin').textContent = fmtMoney(st.avgWin);
+      $('kpiAvgLoss').textContent = fmtMoney(-st.avgLoss);
+      $('kpiWinLossRatio').textContent = st.winLossRatio >= 99.99 ? '∞' : st.winLossRatio.toFixed(2);
+      const expEl = $('kpiExpectancy');
+      expEl.textContent = fmtMoney(st.expectancy);
+      expEl.className = 'mt-1.5 text-lg font-extrabold ' + (st.expectancy >= 0 ? 'text-emerald-400' : 'text-rose-400');
+      $('kpiBestTrade').textContent = fmtMoney(st.bestTrade);
+      $('kpiWorstTrade').textContent = fmtMoney(st.worstTrade);
+ 
+      renderEquityCurve();
+      renderDonut(st);
+      renderMostTradedPairs();
+      renderCalendar();
+      renderRecentTrades();
+      renderJournalPanels();
+    }
+ 
+    function renderEquityCurve() {
+      const container = $('equityCurveContainer');
+      const sorted = [...trades].sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.id || '').localeCompare(b.id || ''));
+      const pts = [{ date: 'Start', pair: '—', pnl: 0, cum: 0 }];
+      let cum = 0;
+      for (const t of sorted) {
+        const pnl = tradeNet(t);
+        cum += pnl;
+        pts.push({ date: t.date, pair: t.pair, pnl, cum });
+      }
+      const W = 720, H = 250, padL = 62, padR = 20, padT = 18, padB = 34;
+      const innerW = W - padL - padR, innerH = H - padT - padB;
+      const vals = pts.map(p => p.cum);
+      let minV = Math.min(0, ...vals), maxV = Math.max(0, ...vals);
+      if (minV === maxV) { maxV = 100; minV = -100; }
+      const margin = (maxV - minV) * 0.14;
+      maxV += margin; minV -= margin;
+      const xOf = (i) => padL + (pts.length === 1 ? 0 : (i / (pts.length - 1)) * innerW);
+      const yOf = (v) => padT + ((maxV - v) / (maxV - minV)) * innerH;
+      const yZero = yOf(0);
+      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${xOf(i).toFixed(1)},${yOf(p.cum).toFixed(1)}`).join(' ');
+      const areaPath = `${linePath} L${xOf(pts.length - 1).toFixed(1)},${yZero.toFixed(1)} L${xOf(0).toFixed(1)},${yZero.toFixed(1)} Z`;
+ 
+      let gridHtml = '';
+      for (let i = 0; i <= 4; i++) {
+        const v = minV + ((maxV - minV) * i) / 4;
+        const y = yOf(v);
+        gridHtml += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#231e3d" stroke-width="1" />`;
+        gridHtml += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#6e688f" font-size="11">${fmtMoney(v).replace('.00', '')}</text>`;
+      }
+      let xLabelsHtml = '';
+      const step = Math.max(1, Math.floor((pts.length - 1) / 5));
+      for (let i = 0; i < pts.length; i += step) {
+        xLabelsHtml += `<text x="${xOf(i)}" y="${H - 10}" text-anchor="middle" fill="#6e688f" font-size="11">${pts[i].date === 'Start' ? 'Start' : pts[i].date.slice(5)}</text>`;
+      }
+      const endColor = cum >= 0 ? '#10b981' : '#ef4444';
+      const dotsHtml = pts.map((p, i) => `<circle class="eq-dot cursor-pointer" data-idx="${i}" cx="${xOf(i)}" cy="${yOf(p.cum)}" r="4.5" fill="${p.cum >= 0 ? '#10b981' : '#ef4444'}" stroke="#0b0a14" stroke-width="2" />`).join('');
+ 
+      container.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="eqGradPos" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#10b981" stop-opacity="0.34" /><stop offset="100%" stop-color="#10b981" stop-opacity="0.02" /></linearGradient>
+            <linearGradient id="eqGradNeg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ef4444" stop-opacity="0.02" /><stop offset="100%" stop-color="#ef4444" stop-opacity="0.34" /></linearGradient>
+            <clipPath id="clipAboveZero"><rect x="${padL}" y="${padT}" width="${innerW}" height="${Math.max(0, yZero - padT)}" /></clipPath>
+            <clipPath id="clipBelowZero"><rect x="${padL}" y="${yZero}" width="${innerW}" height="${Math.max(0, padT + innerH - yZero)}" /></clipPath>
+          </defs>
+          ${gridHtml}
+          <line x1="${padL}" y1="${yZero}" x2="${W - padR}" y2="${yZero}" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 5" opacity="0.85" />
+          <path d="${areaPath}" fill="url(#eqGradPos)" clip-path="url(#clipAboveZero)" />
+          <path d="${areaPath}" fill="url(#eqGradNeg)" clip-path="url(#clipBelowZero)" />
+          <path d="${linePath}" fill="none" stroke="${endColor}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" />
+          ${xLabelsHtml}
+          ${dotsHtml}
+        </svg>`;
+ 
+      const tip = $('equityTooltip');
+      container.querySelectorAll('.eq-dot').forEach(dot => {
+        dot.addEventListener('mouseenter', (ev) => {
+          const p = pts[Number(dot.dataset.idx)];
+          dot.setAttribute('r', '7');
+          tip.innerHTML = `<div class="font-bold text-white mb-0.5">${p.date} ${p.pair !== '—' ? '· ' + p.pair : ''}</div><div class="${p.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">Trade P&L: ${fmtMoney(p.pnl)}</div><div class="text-violet-300 font-semibold">Cumulative: ${fmtMoney(p.cum)}</div>`;
+          tip.classList.remove('hidden');
+          tip.style.left = Math.min(window.innerWidth - 190, ev.clientX + 14) + 'px';
+          tip.style.top = Math.max(10, ev.clientY - 58) + 'px';
+        });
+        dot.addEventListener('mouseleave', () => { dot.setAttribute('r', '4.5'); tip.classList.add('hidden'); });
+      });
+    }
+ 
+    function renderDonut(st) {
+      const C = 2 * Math.PI * 68;
+      const denom = st.wins + st.losses;
+      const winLen = denom > 0 ? (st.wins / denom) * C : 0;
+      const lossLen = denom > 0 ? (st.losses / denom) * C : 0;
+      $('donutWinArc').setAttribute('stroke-dasharray', `${winLen} ${C}`);
+      $('donutLossArc').setAttribute('stroke-dasharray', `${lossLen} ${C}`);
+      $('donutLossArc').setAttribute('stroke-dashoffset', `${-winLen}`);
+      $('donutCenterPct').textContent = Math.round(st.winRate) + '%';
+      $('donutWins').textContent = st.wins;
+      $('donutLosses').textContent = st.losses;
+      $('donutBE').textContent = st.be;
+    }
+ 
+    function renderMostTradedPairs() {
+      const map = {};
+      for (const t of trades) {
+        if (!map[t.pair]) map[t.pair] = { pair: t.pair, count: 0, wins: 0, losses: 0, pnl: 0 };
+        map[t.pair].count++;
+        if (t.result === 'WIN') map[t.pair].wins++;
+        if (t.result === 'LOSS') map[t.pair].losses++;
+        map[t.pair].pnl += tradeNet(t);
+      }
+      const list = Object.values(map).sort((a, b) => b.count - a.count || b.pnl - a.pnl).slice(0, 6);
+      const maxCount = list.length ? list[0].count : 1;
+      if (!list.length) {
+        $('mostTradedPairsList').innerHTML = `<div class="text-xs text-slate-500 text-center py-8">No pairs logged yet.</div>`;
+        return;
+      }
+      $('mostTradedPairsList').innerHTML = list.map(p => {
+        const wr = (p.wins + p.losses) > 0 ? (p.wins / (p.wins + p.losses)) * 100 : 0;
+        const pct = (p.count / maxCount) * 100;
+        const pnlCls = p.pnl >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        return `
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-white">${p.pair}</span>
+                <span class="text-slate-400">${p.count} trade${p.count > 1 ? 's' : ''} · ${wr.toFixed(0)}% WR</span>
+              </div>
+              <span class="font-bold ${pnlCls}">${fmtMoney(p.pnl)}</span>
+            </div>
+            <div class="h-2 w-full rounded-full bg-[#231e3d] overflow-hidden">
+              <div class="h-full rounded-full bg-gradient-to-r from-violet-600 to-purple-400" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+ 
+    function renderCalendar() {
+      const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      $('calMonthTitle').textContent = `${months[calMonth]} ${calYear}`;
+      const byDay = {};
+      for (const t of trades) {
+        if (!t.date) continue;
+        if (!byDay[t.date]) byDay[t.date] = { pnl: 0, count: 0 };
+        byDay[t.date].pnl += tradeNet(t);
+        byDay[t.date].count += 1;
+      }
+      const firstDay = new Date(calYear, calMonth, 1).getDay();
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      let html = '';
+      for (let i = 0; i < firstDay; i++) html += `<div class="h-14 sm:h-16 rounded-xl"></div>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const key = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const info = byDay[key];
+        let cls = 'border-kj-border bg-[#0f0d1c]', content = '';
+        if (info) {
+          cls = info.pnl > 0 ? 'border-emerald-500/40 bg-emerald-500/12' : info.pnl < 0 ? 'border-rose-500/40 bg-rose-500/12' : 'border-violet-500/40 bg-violet-500/10';
+          const pnlColor = info.pnl > 0 ? 'text-emerald-400' : info.pnl < 0 ? 'text-rose-400' : 'text-slate-300';
+          content = `<div class="text-[10px] sm:text-xs font-extrabold ${pnlColor}">${fmtMoney(info.pnl).replace('.00','')}</div><div class="text-[9px] text-slate-400">${info.count}t</div>`;
+        }
+        html += `<div class="h-14 sm:h-16 rounded-xl border ${cls} p-1.5 flex flex-col justify-between"><div class="text-[10px] font-semibold text-slate-400">${d}</div>${content}</div>`;
+      }
+      $('calendarGrid').innerHTML = html;
+    }
+    $('calPrevBtn').addEventListener('click', () => { calMonth--; if (calMonth < 0) { calMonth = 11; calYear--; } renderCalendar(); });
+    $('calNextBtn').addEventListener('click', () => { calMonth++; if (calMonth > 11) { calMonth = 0; calYear++; } renderCalendar(); });
+ 
+    function renderRecentTrades() {
+      const recent = [...trades].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 5);
+      if (!recent.length) {
+        $('recentTradesTbody').innerHTML = `<tr><td colspan="7" class="px-5 py-8 text-center text-slate-500">No trades logged yet.</td></tr>`;
+        return;
+      }
+      $('recentTradesTbody').innerHTML = recent.map(t => {
+        const net = tradeNet(t);
+        const dirCls = t.direction === 'LONG' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-400 border border-rose-500/30';
+        const resCls = t.result === 'WIN' ? 'bg-emerald-500/15 text-emerald-300' : t.result === 'LOSS' ? 'bg-rose-500/15 text-rose-300' : 'bg-slate-500/20 text-slate-300';
+        return `
+          <tr data-id="${t.id}" class="cursor-pointer hover:bg-violet-500/5 transition-colors">
+            <td class="px-5 py-3 text-slate-300">${t.date}</td>
+            <td class="px-5 py-3 font-bold text-white">${t.pair}${t.hasImage ? ' 📷' : ''}</td>
+            <td class="px-5 py-3"><span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold ${dirCls}">${t.direction}</span></td>
+            <td class="px-5 py-3"><span class="rounded-md px-2 py-0.5 text-[11px] font-bold ${resCls}">${t.result}</span></td>
+            <td class="px-5 py-3 font-bold ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(net)}</td>
+            <td class="px-5 py-3 text-violet-300 font-semibold">${(Number(t.rr) || 0).toFixed(1)}R</td>
+            <td class="px-5 py-3 text-slate-400 max-w-[260px] truncate">${t.notes || '—'}</td>
+          </tr>`;
+      }).join('');
+    }
+ 
+    // ==================== ACCOUNT RULES, DISCIPLINE, BREAKDOWN ====================
+    function fillAccountForm() {
+      [['aBalance', 'balance'], ['aTarget', 'target'], ['aDaily', 'daily'], ['aMax', 'max']]
+        .forEach(([id, k]) => { $(id).value = account[k] || ''; });
+    }
+    $('accountForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      account = { balance: Number($('aBalance').value) || 0, target: Number($('aTarget').value) || 0, daily: Number($('aDaily').value) || 0, max: Number($('aMax').value) || 0 };
+      try {
+        if (isCloudUser()) await db.collection('users').doc(currentUser.id).set({ account }, { merge: true });
+        else localStorage.setItem('kodak_account_' + currentUser.id, JSON.stringify(account));
+        showToast('Limits saved');
+      } catch { showToast('Could not save limits'); }
+      renderJournalPanels();
+    });
+ 
+    const byDate = list => [...list].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+ 
+    function journalStats(list) {
+      let cum = 0, peak = 0, drawdown = 0, streak = 0, streakType = '';
+      const days = {};
+      for (const t of byDate(list)) {
+        cum += tradeNet(t);
+        peak = Math.max(peak, cum);
+        drawdown = Math.max(drawdown, peak - cum);
+        days[t.date] = (days[t.date] || 0) + tradeNet(t);
+        if (t.result === 'BE') continue;
+        streak = t.result === streakType ? streak + 1 : 1;
+        streakType = t.result;
+      }
+      const best = Math.max(0, ...Object.values(days));
+      const rated = list.filter(t => t.plan);
+      return {
+        net: cum, drawdown,
+        streak: streak ? `${streak}${streakType === 'WIN' ? 'W' : 'L'}` : '—',
+        consistency: cum > 0 ? Math.round(best / cum * 100) + '%' : '—',
+        avgR: list.length ? list.reduce((s, t) => s + tradeR(t), 0) / list.length : 0,
+        planRate: rated.length ? Math.round(rated.filter(t => t.plan === 'Yes').length / rated.length * 100) + '%' : '—'
+      };
+    }
+ 
+    const statTile = (label, value, note = '') => `<div class="rounded-2xl border border-kj-border bg-kj-card p-3.5"><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">${label}</div><div class="mt-1.5 text-lg font-extrabold text-white">${value}</div><div class="text-[10px] text-slate-500">${note}</div></div>`;
+ 
+    function renderJournalPanels() {
+      const st = journalStats(trades);
+      const today = trades.filter(t => t.date === todayStr()).reduce((s, t) => s + tradeNet(t), 0);
+      const bar = (label, used, limit, good) => {
+        if (!limit) return statTile(label, 'Not set');
+        const pct = Math.max(0, Math.min(100, used / limit * 100));
+        const colour = good ? '#10b981' : pct >= 80 ? '#ef4444' : pct >= 50 ? '#f59e0b' : '#10b981';
+        const note = good ? (used >= limit ? 'Target reached' : `${fmtMoney(limit - used)} to go`) : (used >= limit ? 'LIMIT HIT: stop trading' : `${fmtMoney(limit - used)} left`);
+        return `<div class="rounded-2xl border border-kj-border bg-kj-card2 p-3.5"><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">${label}</div><div class="my-1.5 text-sm font-bold text-white">${fmtMoney(Math.max(0, used))} / ${fmtMoney(limit)}</div><div class="h-2 rounded-full bg-[#231e3d] overflow-hidden"><div class="h-full" style="width:${pct}%;background:${colour}"></div></div><div class="mt-1 text-[11px] text-slate-400">${note}</div></div>`;
+      };
+      $('riskBars').innerHTML =
+        statTile('Current balance', account.balance ? fmtMoney(account.balance + st.net) : 'Not set')
+        + bar('Profit target', st.net, account.target, true)
+        + bar("Today's loss", Math.max(0, -today), account.daily)
+        + bar('Max loss', Math.max(0, -st.net), account.max);
+      $('disciplineStats').innerHTML =
+        statTile('Max drawdown', fmtMoney(st.drawdown), 'Peak to low')
+        + statTile('Current streak', st.streak)
+        + statTile('Best day share', st.consistency, 'Of net profit (consistency)')
+        + statTile('Plan followed', st.planRate, `Avg ${st.avgR.toFixed(2)}R per trade`);
+      renderBreakdown();
+      $('setupOptions').innerHTML = [...new Set(trades.map(t => t.setup).filter(Boolean))].map(v => `<option value="${esc(v)}"></option>`).join('');
+    }
+ 
+    function renderBreakdown() {
+      const key = $('breakdownBy').value;
+      const groups = {};
+      for (const t of trades) {
+        const name = key === 'weekday'
+          ? new Date(t.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' })
+          : t[key] || 'Not recorded';
+        (groups[name] = groups[name] || []).push(t);
+      }
+      const rows = Object.entries(groups).map(([name, list]) => ({ name, ...computeStats(list) })).sort((a, b) => b.netPnl - a.netPnl);
+      $('breakdownTbody').innerHTML = rows.map(r => `<tr><td class="py-2 font-bold text-white">${esc(r.name)}</td><td>${r.total}</td><td>${r.winRate.toFixed(0)}%</td><td>${(r.totalR / r.total).toFixed(2)}R</td><td class="text-right font-bold ${r.netPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(r.netPnl)}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="py-6 text-center text-slate-500">Log a trade to see this.</td></tr>';
+    }
+    $('breakdownBy').addEventListener('change', renderBreakdown);
+ 
+    // ==================== SCREENSHOTS ====================
+    // Images are shrunk and stored one per document, so they fit Firestore's free plan.
+    const imageDoc = id => db.collection('users').doc(currentUser.id).collection('images').doc(id);
+    const imageKey = id => `kodak_img_${currentUser.id}_${id}`;
+    async function saveImage(id, data) {
+      if (isCloudUser()) await imageDoc(id).set({ data });
+      else localStorage.setItem(imageKey(id), data);
+    }
+    async function getImage(id) {
+      if (!isCloudUser()) return localStorage.getItem(imageKey(id));
+      const snap = await imageDoc(id).get();
+      return snap.exists ? snap.data().data : null;
+    }
+    function deleteImages(ids) {
+      ids.forEach(id => {
+        if (isCloudUser()) imageDoc(id).delete().catch(() => {});
+        else localStorage.removeItem(imageKey(id));
+      });
+    }
+    function shrinkImage(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('unreadable')); };
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          let max = 1600, quality = 0.85, data;
+          do {
+            const k = Math.min(1, max / Math.max(img.width, img.height));
+            const cv = document.createElement('canvas');
+            cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+            cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+            data = cv.toDataURL('image/jpeg', quality);
+            max *= 0.85; quality = Math.max(0.6, quality - 0.05);
+          } while (data.length > 600000);
+          resolve(data);
+        };
+        img.src = url;
+      });
+    }
+    function showPreview(data) {
+      $('tImagePreview').classList.toggle('hidden', !data);
+      $('tImageRemove').classList.toggle('hidden', !data);
+      if (data) $('tImagePreview').src = data; else $('tImagePreview').removeAttribute('src');
+    }
+    $('tImage').addEventListener('change', async () => {
+      const file = $('tImage').files[0];
+      if (!file) return;
+      $('tSaveBtn').disabled = true;
+      try { pendingImage = await shrinkImage(file); showPreview(pendingImage); }
+      catch { $('tImage').value = ''; showToast('That image could not be read'); }
+      $('tSaveBtn').disabled = false;
+    });
+    $('tImageRemove').addEventListener('click', () => { pendingImage = ''; $('tImage').value = ''; showPreview(''); });
+ 
+    // ==================== TRADE CARD ====================
+    function closeViewCard() { $('viewModal').classList.add('hidden'); $('viewModal').classList.remove('flex'); }
+    async function openViewCard(id) {
+      const t = trades.find(x => x.id === id);
+      if (!t) return;
+      const net = tradeNet(t), r = tradeR(t);
+      const tone = net > 0 ? 'text-emerald-400' : net < 0 ? 'text-rose-400' : 'text-slate-300';
+      const field = (k, v) => `<div class="rounded-xl border border-kj-border bg-kj-card2 p-3"><div class="text-[10px] uppercase tracking-wider text-slate-400">${k}</div><div class="mt-1 text-sm font-bold text-white">${esc(v) || '—'}</div></div>`;
+      $('viewCard').dataset.id = id;
+      $('viewCard').innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div><div class="text-2xl font-extrabold text-white">${esc(t.pair)}</div>
+            <div class="text-xs text-slate-400">${esc(t.date)} · ${esc(t.direction)} · ${esc(t.result)}</div></div>
+          <div class="text-right"><div class="text-2xl font-extrabold ${tone}">${fmtMoney(net)}</div><div class="text-sm font-bold ${tone}">${r > 0 ? '+' : ''}${r.toFixed(2)}R</div></div>
+        </div>
+        <div class="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
+          ${field('RR', (Number(t.rr) || 0).toFixed(1))}${field('Session', t.session)}${field('Setup', t.setup)}${field('Emotion', t.emotion)}${field('Followed plan', t.plan)}
+        </div>
+        <div id="viewImage" class="mt-4 text-center text-xs text-slate-500">${t.hasImage ? 'Loading screenshot...' : 'No screenshot added'}</div>
+        <div class="mt-4 whitespace-pre-wrap rounded-xl border border-kj-border bg-kj-bg p-3 text-sm text-slate-300">${esc(t.notes) || 'No notes'}</div>
+        <div class="mt-4 flex justify-end gap-2">
+          <button id="viewEdit" class="rounded-xl border border-kj-border px-4 py-2 text-sm font-semibold text-slate-200">Edit</button>
+          <button id="viewClose" class="rounded-xl bg-kj-accent px-4 py-2 text-sm font-bold text-white">Close</button>
+        </div>`;
+      $('viewModal').classList.remove('hidden'); $('viewModal').classList.add('flex');
+      $('viewClose').onclick = closeViewCard;
+      $('viewEdit').onclick = () => { closeViewCard(); editTrade(id); };
+      if (!t.hasImage) return;
+      let data = null;
+      try { data = await getImage(id); } catch {}
+      if ($('viewCard').dataset.id !== id) return;
+      if (!data) { $('viewImage').textContent = 'Screenshot could not be loaded'; return; }
+      const img = new Image();
+      img.src = data; img.alt = 'Trade screenshot';
+      img.className = 'w-full cursor-zoom-in rounded-xl border border-kj-border';
+      img.onclick = () => { img.classList.toggle('w-full'); img.classList.toggle('max-w-none'); $('viewImage').classList.toggle('overflow-auto'); };
+      $('viewImage').replaceChildren(img);
+    }
+    ['tradesTbody', 'recentTradesTbody'].forEach(body => $(body).addEventListener('click', e => {
+      if (e.target.closest('button, input')) return;
+      const row = e.target.closest('tr[data-id]');
+      if (row) openViewCard(row.dataset.id);
+    }));
+ 
+    // ==================== TRADINGVIEW WIDGETS ====================
+    // Loaded when first shown, so each widget can measure a visible box.
+    function mountTradingView(boxId, name, config, link, label) {
+      const box = $(boxId);
+      if (box.childElementCount) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'tradingview-widget-container flex h-full w-full flex-col';
+      wrap.innerHTML = '<div class="tradingview-widget-container__widget min-h-0 flex-1"></div>'
+        + `<div class="tradingview-widget-copyright text-center text-[11px] text-slate-500"><a href="${link}" rel="noopener nofollow" target="_blank">${label} by TradingView</a></div>`;
+      const script = document.createElement('script');
+      script.src = `https://s3.tradingview.com/external-embedding/embed-widget-${name}.js`;
+      script.async = true;
+      script.textContent = JSON.stringify(config);
+      script.onerror = () => { box.innerHTML = ''; showToast(`${label} could not load`); };
+      wrap.appendChild(script);
+      box.appendChild(wrap);
+    }
+    function loadTradingChart() {
+      mountTradingView('tvChart', 'advanced-chart', {
+        autosize: true,
+        symbol: 'FOREXCOM:XAUUSD',
+        interval: '60',
+        timezone: 'Europe/London',
+        theme: 'dark',
+        style: '1',
+        locale: 'en',
+        backgroundColor: '#0b0a14',
+        hide_top_toolbar: false,
+        hide_side_toolbar: false, // TradingView's own drawing tools
+        allow_symbol_change: true,
+        withdateranges: true,
+        save_image: true
+      }, 'https://www.tradingview.com/chart/', 'Chart');
+    }
+ 
+    // ==================== TRADES TAB (Filters + CSV + Multi-select) ====================
+    function getFilteredTrades() {
+      const q = ($('tradeSearchInput').value || '').trim().toLowerCase();
+      const tf = $('tradeTimeframeFilter').value;
+      const dir = $('tradeDirectionFilter').value;
+      const out = $('tradeOutcomeFilter').value;
+      const now = new Date(todayStr() + 'T12:00:00Z');
+ 
+      return trades.filter(t => {
+        if (q && !(t.pair.toLowerCase().includes(q) || `${t.notes || ''} ${t.setup || ''}`.toLowerCase().includes(q))) return false;
+        if (dir !== 'all' && t.direction !== dir) return false;
+        if (out !== 'all' && t.result !== out) return false;
+        if (tf !== 'all' && t.date) {
+          const d = new Date(t.date + 'T12:00:00Z');
+          const diffDays = (now - d) / 86400000;
+          if (tf === 'today' && t.date !== now.toISOString().slice(0, 10)) return false;
+          if (tf === 'week' && diffDays > 7) return false;
+          if (tf === 'month' && (d.getUTCMonth() !== now.getUTCMonth() || d.getUTCFullYear() !== now.getUTCFullYear())) return false;
+          if (tf === '30d' && diffDays > 30) return false;
+          if (tf === '90d' && diffDays > 90) return false;
+        }
+        return true;
+      }).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    }
+ 
+    function renderTradesTable() {
+      const tbl = $('tradesTable');
+      tbl.classList.toggle('select-mode', selectMode);
+      $('toggleSelectModeBtn').textContent = selectMode ? 'Cancel Select' : 'Select';
+      updateDeleteSelectedBtn();
+ 
+      const filtered = getFilteredTrades();
+      if (!filtered.length) {
+        $('tradesTbody').innerHTML = `<tr><td colspan="9" class="px-4 py-12 text-center text-slate-500">No trades match your filters.</td></tr>`;
+        return;
+      }
+      $('tradesTbody').innerHTML = filtered.map(t => {
+        const net = tradeNet(t);
+        const dirCls = t.direction === 'LONG' ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-400 border border-rose-500/30';
+        const resCls = t.result === 'WIN' ? 'bg-emerald-500/15 text-emerald-300' : t.result === 'LOSS' ? 'bg-rose-500/15 text-rose-300' : 'bg-slate-500/20 text-slate-300';
+        return `
+          <tr data-id="${t.id}" class="cursor-pointer hover:bg-violet-500/5 transition-colors">
+            <td class="select-col px-4 py-3"><input type="checkbox" class="row-cb h-4 w-4 rounded accent-violet-600 cursor-pointer" data-id="${t.id}" ${selectedIds.has(t.id) ? 'checked' : ''} /></td>
+            <td class="px-4 py-3 text-slate-300">${t.date}</td>
+            <td class="px-4 py-3 font-bold text-white">${t.pair}${t.hasImage ? ' 📷' : ''}</td>
+            <td class="px-4 py-3"><span class="rounded-full px-2.5 py-0.5 text-[11px] font-bold ${dirCls}">${t.direction}</span></td>
+            <td class="px-4 py-3"><span class="rounded-md px-2 py-0.5 text-[11px] font-bold ${resCls}">${t.result}</span></td>
+            <td class="px-4 py-3 font-bold ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${fmtMoney(net)}</td>
+            <td class="px-4 py-3 text-violet-300 font-semibold">${(Number(t.rr) || 0).toFixed(1)}R</td>
+            <td class="px-4 py-3 text-slate-400 max-w-[260px] truncate" title="${(t.notes || '').replace(/"/g, '&quot;')}">${t.notes || '—'}</td>
+            <td class="px-4 py-3 text-right space-x-1">
+              <button onclick="editTrade('${t.id}')" class="rounded-lg border border-kj-border px-2.5 py-1 text-xs font-semibold text-slate-300 hover:border-violet-500 hover:text-white">Edit</button>
+              <button onclick="deleteSingleTrade('${t.id}')" class="rounded-lg border border-rose-500/30 px-2.5 py-1 text-xs font-semibold text-rose-400 hover:bg-rose-500/15">Del</button>
+            </td>
+          </tr>`;
+      }).join('');
+ 
+      document.querySelectorAll('.row-cb').forEach(cb => {
+        cb.addEventListener('change', () => {
+          if (cb.checked) selectedIds.add(cb.dataset.id); else selectedIds.delete(cb.dataset.id);
+          updateDeleteSelectedBtn();
+        });
+      });
+    }
+ 
+    ['tradeSearchInput', 'tradeTimeframeFilter', 'tradeDirectionFilter', 'tradeOutcomeFilter'].forEach(id => {
+      $(id).addEventListener('input', renderTradesTable);
+      $(id).addEventListener('change', renderTradesTable);
+    });
+ 
+    $('exportCsvBtn').addEventListener('click', () => {
+      const rows = [['Date', 'Pair', 'Direction', 'Result', 'PnL', 'RR', 'Notes', 'Session', 'Setup', 'Emotion', 'FollowedPlan']];
+      getFilteredTrades().forEach(t => rows.push([t.date, t.pair, t.direction, t.result, tradeNet(t), t.rr, `"${(t.notes || '').replace(/"/g, '""')}"`, t.session || '', `"${(t.setup || '').replace(/"/g, '""')}"`, t.emotion || '', t.plan || '']));
+      const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `kodak-journal-trades-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      showToast('CSV exported!');
+    });
+ 
+    function updateDeleteSelectedBtn() {
+      const btn = $('deleteSelectedBtn');
+      const count = selectedIds.size;
+      btn.classList.toggle('hidden', !(selectMode && count > 0));
+      btn.textContent = `Delete Selected (${count})`;
+      $('selectAllCheckbox').checked = trades.length > 0 && count === trades.length;
+    }
+    $('toggleSelectModeBtn').addEventListener('click', () => { selectMode = !selectMode; if (!selectMode) selectedIds.clear(); renderTradesTable(); });
+    $('selectAllCheckbox').addEventListener('change', (e) => { selectedIds.clear(); if (e.target.checked) getFilteredTrades().forEach(t => selectedIds.add(t.id)); renderTradesTable(); });
+    $('deleteSelectedBtn').addEventListener('click', () => {
+      const count = selectedIds.size;
+      if (!count) return;
+      confirmAction('Delete Selected Trades', `Permanently delete ${count} selected trade${count > 1 ? 's' : ''}?`, () => {
+        deleteImages([...selectedIds]);
+        trades = trades.filter(t => !selectedIds.has(t.id));
+        selectedIds.clear(); selectMode = false;
+        saveTrades(); renderTradesTable(); renderDashboard(); renderShareCard();
+        showToast(`Deleted ${count} trade${count > 1 ? 's' : ''}`);
+      });
+    });
+ 
+    window.deleteSingleTrade = (id) => {
+      confirmAction('Delete Trade', 'Permanently remove this trade from your journal?', () => {
+        deleteImages([id]);
+        trades = trades.filter(t => t.id !== id);
+        selectedIds.delete(id);
+        saveTrades(); renderTradesTable(); renderDashboard(); renderShareCard();
+        showToast('Trade deleted');
+      });
+    };
+ 
+    window.openTradeModal = (trade = null) => {
+      $('tradeModalTitle').textContent = trade ? 'Edit Trade' : 'Add Trade';
+      $('tId').value = trade ? trade.id : '';
+      $('tDate').value = trade ? trade.date : todayStr();
+      $('tPair').value = trade ? trade.pair : 'XAUUSD';
+      $('tDirection').value = trade ? trade.direction : 'LONG';
+      $('tResult').value = trade ? trade.result : 'WIN';
+      $('tPnl').value = trade ? trade.pnl : '';
+      $('tRR').value = trade ? trade.rr : '2.0';
+      $('tNotes').value = trade ? trade.notes : '';
+      $('tSession').value = trade?.session || '';
+      $('tSetup').value = trade?.setup || '';
+      $('tEmotion').value = trade?.emotion || '';
+      $('tPlan').value = trade?.plan || '';
+      $('tImage').value = '';
+      $('tSaveBtn').disabled = false;
+      pendingImage = null;
+      showPreview('');
+      if (trade?.hasImage) getImage(trade.id).then(d => { if ($('tId').value === trade.id && pendingImage === null) showPreview(d); }).catch(() => {});
+      $('tradeModal').classList.remove('hidden');
+      $('tradeModal').classList.add('flex');
+    };
+    window.closeTradeModal = () => { $('tradeModal').classList.add('hidden'); $('tradeModal').classList.remove('flex'); };
+    window.editTrade = (id) => { const t = trades.find(x => x.id === id); if (t) openTradeModal(t); };
+ 
+    $('tradeForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = $('tId').value;
+      const result = $('tResult').value;
+      let pnlVal = Number($('tPnl').value) || 0;
+      if (result === 'LOSS' && pnlVal > 0) pnlVal = -pnlVal;
+      if (result === 'WIN' && pnlVal < 0) pnlVal = Math.abs(pnlVal);
+      if (result === 'BE') pnlVal = 0;
+ 
+      const entry = {
+        id: id || 't_' + Date.now(),
+        date: $('tDate').value,
+        pair: ($('tPair').value || 'XAUUSD').toUpperCase().trim(),
+        direction: $('tDirection').value,
+        result,
+        pnl: pnlVal,
+        rr: Math.max(0, Number($('tRR').value) || 0),
+        notes: $('tNotes').value.trim(),
+        session: $('tSession').value,
+        setup: $('tSetup').value.trim(),
+        emotion: $('tEmotion').value,
+        plan: $('tPlan').value,
+        hasImage: !!trades.find(t => t.id === id)?.hasImage
+      };
+      if (pendingImage) {
+        $('tSaveBtn').disabled = true;
+        try { await saveImage(entry.id, pendingImage); entry.hasImage = true; }
+        catch {
+          $('tSaveBtn').disabled = false;
+          return showToast(isCloudUser() ? 'Screenshot not saved. Check your Firestore rules.' : 'Browser storage is full. Screenshot not saved.');
+        }
+      } else if (pendingImage === '') { deleteImages([entry.id]); entry.hasImage = false; }
+      if (id) {
+        const idx = trades.findIndex(t => t.id === id);
+        if (idx >= 0) trades[idx] = entry;
+        showToast('Trade updated');
+      } else {
+        trades.push(entry);
+        showToast('Trade added');
+      }
+      saveTrades(); closeTradeModal(); renderTradesTable(); renderDashboard(); renderShareCard();
+    });
+ 
+    // ==================== SHARE CARD (1080×1350 Bybit-Style) ====================
+    function filterTradesByRange(range) {
+      if (range === 'all') return [...trades];
+      const now = new Date(todayStr() + 'T12:00:00Z');
+      return trades.filter(t => {
+        if (!t.date) return false;
+        const d = new Date(t.date + 'T12:00:00Z');
+        const diffDays = (now - d) / 86400000;
+        if (range === 'week') return diffDays <= 7;
+        if (range === '30d') return diffDays <= 30;
+        if (range === 'month') return d.getUTCMonth() === now.getUTCMonth() && d.getUTCFullYear() === now.getUTCFullYear();
+        return true;
+      });
+    }
+ 
+    function roundRect(c, x, y, w, h, r) {
+      c.beginPath(); c.moveTo(x + r, y);
+      c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+      c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+    }
+ 
+    function renderShareCard() {
+      const c = $('shareCanvas').getContext('2d');
+      const W = 1080, H = 1350;
+      const list = filterTradesByRange(shareRange).sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      const st = computeStats(list);
+ 
+      let bg1 = '#120d26', accent = '#a78bfa', heroColor = st.netPnl >= 0 ? '#10b981' : '#ef4444';
+      if (shareTheme === 'violet') { bg1 = '#21104a'; accent = '#c084fc'; }
+      else if (shareTheme === 'gold') { bg1 = '#291e0c'; accent = '#fbbf24'; heroColor = '#fbbf24'; }
+      else if (shareTheme === 'cyan') { bg1 = '#0c2333'; accent = '#22d3ee'; heroColor = '#22d3ee'; }
+      else { bg1 = st.netPnl >= 0 ? '#0b261f' : '#2b1018'; }
+ 
+      const bgGrad = c.createLinearGradient(0, 0, W, H);
+      bgGrad.addColorStop(0, bg1); bgGrad.addColorStop(0.55, '#0e0b1a'); bgGrad.addColorStop(1, '#090712');
+      c.fillStyle = bgGrad; c.fillRect(0, 0, W, H);
+ 
+      const orb = c.createRadialGradient(W * 0.82, H * 0.16, 40, W * 0.82, H * 0.16, 440);
+      orb.addColorStop(0, accent + '40'); orb.addColorStop(1, 'transparent');
+      c.fillStyle = orb; c.fillRect(0, 0, W, H);
+ 
+      roundRect(c, 36, 36, W - 72, H - 72, 36);
+      c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 2; c.stroke();
+ 
+      roundRect(c, 80, 88, 66, 66, 18); c.fillStyle = accent; c.fill();
+      c.strokeStyle = '#0b0a14'; c.lineWidth = 6;
+      c.beginPath(); c.moveTo(98, 134); c.lineTo(112, 118); c.lineTo(122, 126); c.lineTo(132, 108); c.stroke();
+ 
+      c.fillStyle = '#ffffff'; c.font = '800 40px Inter, sans-serif'; c.fillText('KODAK JOURNAL', 168, 128);
+      c.fillStyle = accent; c.font = '600 20px Inter, sans-serif'; c.fillText('PURE PRICE-ACTION PERFORMANCE', 168, 156);
+ 
+      const rangeLabels = { week: 'THIS WEEK', month: 'THIS MONTH', '30d': 'LAST 30 DAYS', all: 'ALL TIME' };
+      roundRect(c, W - 290, 96, 210, 50, 25);
+      c.fillStyle = 'rgba(255,255,255,0.08)'; c.fill();
+      c.strokeStyle = accent + '88'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = '#f8fafc'; c.font = '700 20px Inter, sans-serif'; c.textAlign = 'center';
+      c.fillText(rangeLabels[shareRange], W - 185, 128); c.textAlign = 'left';
+ 
+      c.fillStyle = '#94a3b8'; c.font = '600 22px Inter, sans-serif'; c.fillText('TRADER', 80, 240);
+      c.fillStyle = '#ffffff'; c.font = '800 34px Inter, sans-serif'; c.fillText(userName, 80, 282);
+ 
+      c.fillStyle = '#94a3b8'; c.font = '700 24px Inter, sans-serif';
+      c.fillText(shareMetric === 'pnl' ? 'NET PROFIT & LOSS' : 'TOTAL RISK-REWARD', 80, 385);
+      const heroStr = shareMetric === 'pnl'
+        ? (shareHideAmounts ? (st.netPnl >= 0 ? '+$•••••' : '-$•••••') : ((st.netPnl >= 0 ? '+' : '') + fmtMoney(st.netPnl)))
+        : ((st.totalR >= 0 ? '+' : '') + st.totalR.toFixed(2) + 'R');
+      c.fillStyle = heroColor; c.font = '900 104px Inter, sans-serif'; c.fillText(heroStr, 80, 492);
+ 
+      const js = journalStats(list);
+      const money = v => shareHideAmounts ? '$•••' : fmtMoney(v);
+      const counts = {};
+      list.forEach(t => { counts[t.pair] = (counts[t.pair] || 0) + 1; });
+      const topPair = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '—';
+      const boxW = (W - 160 - 48) / 3;
+      const tiles = (y, h, items) => items.forEach(([lbl, val, col], i) => {
+        const bx = 80 + i * (boxW + 24);
+        roundRect(c, bx, y, boxW, h, 22);
+        c.fillStyle = 'rgba(255,255,255,0.05)'; c.fill();
+        c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 2; c.stroke();
+        c.fillStyle = '#94a3b8'; c.font = '700 18px Inter, sans-serif'; c.fillText(lbl, bx + 24, y + 38);
+        c.fillStyle = col || '#ffffff'; c.font = '800 36px Inter, sans-serif'; c.fillText(val, bx + 24, y + h - 26, boxW - 48);
+      });
+      tiles(540, 120, [['WIN RATE', st.winRate.toFixed(1) + '%'], ['W / L / BE', `${st.wins} / ${st.losses} / ${st.be}`], ['PROFIT FACTOR', st.pf >= 99.99 ? '∞' : st.pf.toFixed(2), accent]]);
+      tiles(680, 120, [['AVG R PER TRADE', js.avgR.toFixed(2) + 'R'], ['EXPECTANCY', money(st.expectancy)], ['MAX DRAWDOWN', money(js.drawdown)]]);
+      tiles(1140, 110, [['BEST TRADE', money(st.bestTrade)], ['MOST TRADED', topPair], ['CURRENT STREAK', js.streak]]);
+ 
+      const eqX = 80, eqY = 824, eqW = W - 160, eqH = 292;
+      roundRect(c, eqX, eqY, eqW, eqH, 26);
+      c.fillStyle = 'rgba(11,10,20,0.7)'; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,0.12)'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = '#94a3b8'; c.font = '700 20px Inter, sans-serif'; c.fillText('CUMULATIVE EQUITY CURVE', eqX + 32, eqY + 46);
+ 
+      const vals = [0]; let cum = 0; list.forEach(t => { cum += tradeNet(t); vals.push(cum); });
+      let minV = Math.min(0, ...vals), maxV = Math.max(0, ...vals);
+      if (minV === maxV) { maxV = 100; minV = -100; }
+      const pad = (maxV - minV) * 0.16; maxV += pad; minV -= pad;
+      const pL = eqX + 36, pR = eqX + eqW - 36, pT = eqY + 76, pB = eqY + eqH - 36;
+      const xAt = (i) => pL + (vals.length === 1 ? 0 : (i / (vals.length - 1)) * (pR - pL));
+      const yAt = (v) => pT + ((maxV - v) / (maxV - minV)) * (pB - pT);
+      const y0 = yAt(0);
+ 
+      c.save(); c.setLineDash([10, 10]); c.strokeStyle = 'rgba(167,139,250,0.55)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(pL, y0); c.lineTo(pR, y0); c.stroke(); c.restore();
+ 
+      c.beginPath();
+      vals.forEach((v, i) => i === 0 ? c.moveTo(xAt(i), yAt(v)) : c.lineTo(xAt(i), yAt(v)));
+      c.lineTo(xAt(vals.length - 1), y0); c.lineTo(xAt(0), y0); c.closePath();
+      const fillG = c.createLinearGradient(0, pT, 0, pB);
+      fillG.addColorStop(0, heroColor + '55'); fillG.addColorStop(1, heroColor + '05');
+      c.fillStyle = fillG; c.fill();
+ 
+      c.beginPath();
+      vals.forEach((v, i) => i === 0 ? c.moveTo(xAt(i), yAt(v)) : c.lineTo(xAt(i), yAt(v)));
+      c.strokeStyle = heroColor; c.lineWidth = 5; c.lineJoin = 'round'; c.stroke();
+ 
+      c.fillStyle = '#64748b'; c.font = '500 18px Inter, sans-serif';
+      c.fillText(`${list.length} logged trades · Self-reported in Kodak Journal · ${todayStr()}`, 80, 1290);
+    }
+ 
+    document.querySelectorAll('.share-theme-btn').forEach(btn => btn.addEventListener('click', () => {
+      shareTheme = btn.dataset.theme;
+      document.querySelectorAll('.share-theme-btn').forEach(b => b.className = b.dataset.theme === shareTheme ? 'share-theme-btn rounded-xl border border-violet-500 bg-violet-500/20 px-3 py-2 text-xs font-semibold text-white' : 'share-theme-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300');
+      renderShareCard();
+    }));
+    document.querySelectorAll('.share-range-btn').forEach(btn => btn.addEventListener('click', () => {
+      shareRange = btn.dataset.range;
+      document.querySelectorAll('.share-range-btn').forEach(b => b.className = b.dataset.range === shareRange ? 'share-range-btn rounded-xl border border-violet-500 bg-violet-500/20 px-3 py-2 text-xs font-semibold text-white' : 'share-range-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300');
+      renderShareCard();
+    }));
+    document.querySelectorAll('.share-metric-btn').forEach(btn => btn.addEventListener('click', () => {
+      shareMetric = btn.dataset.metric;
+      document.querySelectorAll('.share-metric-btn').forEach(b => b.className = b.dataset.metric === shareMetric ? 'share-metric-btn rounded-xl border border-violet-500 bg-violet-500/20 px-3 py-2 text-xs font-semibold text-white' : 'share-metric-btn rounded-xl border border-kj-border bg-kj-card2 px-3 py-2 text-xs font-semibold text-slate-300');
+      renderShareCard();
+    }));
+    $('shareHideAmounts').addEventListener('change', (e) => { shareHideAmounts = e.target.checked; renderShareCard(); });
+    $('downloadPngBtn').addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = `kodak-journal-pnl-${shareRange}.png`;
+      link.href = $('shareCanvas').toDataURL('image/png');
+      link.click();
+      showToast('PNG card downloaded!');
+    });
+    $('copyImageBtn').addEventListener('click', () => {
+      $('shareCanvas').toBlob(async (blob) => {
+        try {
+          if (navigator.clipboard && window.ClipboardItem) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            showToast('Card image copied!');
+          } else { showToast('Use Download PNG in this browser'); }
+        } catch { showToast('Copy blocked by iframe — use Download PNG'); }
+      });
+    });
+ 
+    // ==================== NEWS (Forex Factory weekly feed) ====================
+    // calendar.json is refreshed by .github/workflows/calendar.yml. It is read from
+    // raw.githubusercontent.com because the workflow's commits don't rebuild GitHub Pages.
+    const CALENDAR_URL = 'https://raw.githubusercontent.com/offixialvillian/kodak-Journal/main/calendar.json';
+    const IMPACTS = { High: '#ef4444', Medium: '#f97316', Low: '#eab308', Holiday: '#9ca3af' };
+    const CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'NZD', 'CHF', 'CNY'];
+    let newsEvents = [];
+    let newsStatus = 'Loading calendar...';
+    let newsFetchedAt = 0;
+    const offImpacts = new Set();
+    const offCurrencies = new Set();
+ 
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+ 
+    function showNewsView(view) {
+      $('newsWeek').classList.toggle('hidden', view !== 'week');
+      $('newsLive').classList.toggle('hidden', view !== 'live');
+      document.querySelectorAll('.news-view-btn').forEach(b => {
+        const on = b.dataset.news === view;
+        b.classList.toggle('bg-kj-accent', on);
+        b.classList.toggle('text-white', on);
+        b.classList.toggle('text-slate-400', !on);
+      });
+      if (view === 'live') mountTradingView('liveCalendar', 'events', {
+        colorTheme: 'dark', isTransparent: true, width: '100%', height: '100%', locale: 'en',
+        importanceFilter: '-1,0,1', countryFilter: 'us,eu,gb,jp,ca,au,nz,ch,cn'
+      }, 'https://www.tradingview.com/economic-calendar/', 'Economic calendar');
+    }
+    document.querySelectorAll('.news-view-btn').forEach(b => b.addEventListener('click', () => showNewsView(b.dataset.news)));
+ 
+    async function loadNewsCalendar() {
+      renderNews();
+      if (Date.now() - newsFetchedAt < 5 * 60 * 1000) return;
+      try {
+        const res = await fetch(CALENDAR_URL, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(res.status);
+        newsEvents = (await res.json())
+          .map(e => ({ ...e, time: new Date(e.date) }))
+          .filter(e => !isNaN(e.time))
+          .sort((a, b) => a.time - b.time);
+        newsFetchedAt = Date.now();
+        newsStatus = 'No events match your filters.';
+      } catch {
+        newsStatus = 'Calendar not available yet. Please try again later.';
+      }
+      renderNews();
+    }
+ 
+    function renderFilters(boxId, names, off) {
+      $(boxId).innerHTML = names.map(n => {
+        const on = !off.has(n);
+        const dot = IMPACTS[n] ? `<span class="mr-1.5 inline-block h-2 w-2 rounded-sm" style="background:${IMPACTS[n]}"></span>` : '';
+        return `<button type="button" data-name="${n}" aria-pressed="${on}" class="rounded-lg border px-2.5 py-1 text-xs font-semibold ${on ? 'border-violet-500 bg-violet-500/20 text-white' : 'border-kj-border text-slate-500'}">${dot}${n}</button>`;
+      }).join('');
+      $(boxId).querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+        const n = btn.dataset.name;
+        if (off.has(n)) off.delete(n); else off.add(n);
+        renderNews();
+      }));
+    }
+ 
+    function renderNews() {
+      renderFilters('newsImpactFilters', Object.keys(IMPACTS), offImpacts);
+      renderFilters('newsCurrencyFilters', CURRENCIES, offCurrencies);
+      const list = newsEvents.filter(e => !offImpacts.has(e.impact) && !offCurrencies.has(e.country));
+      if (!list.length) {
+        $('newsTbody').innerHTML = `<tr><td colspan="6" class="px-4 py-12 text-center text-slate-500">${newsStatus}</td></tr>`;
+        return;
+      }
+      const now = Date.now();
+      const next = list.find(e => e.time > now && e.impact !== 'Holiday');
+      let day = '';
+      $('newsTbody').innerHTML = list.map(e => {
+        let head = '';
+        const d = e.time.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' });
+        if (d !== day) {
+          day = d;
+          head = `<tr class="bg-violet-500/10"><td colspan="6" class="px-3 py-2 font-extrabold text-violet-200">${d}</td></tr>`;
+        }
+        let wait = '';
+        if (e === next) {
+          const mins = Math.ceil((e.time - now) / 60000);
+          wait = `<div class="text-[10px] font-bold text-emerald-400">in ${mins >= 1440 ? Math.floor(mins / 1440) + 'd ' : ''}${Math.floor(mins % 1440 / 60)}h ${mins % 60}m</div>`;
+        }
+        const time = e.impact === 'Holiday' ? 'All day' : e.time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+        const colour = IMPACTS[e.impact] || '#9ca3af';
+        return head + `
+          <tr class="border-b border-kj-border/70 ${e === next ? 'bg-emerald-500/10' : ''} ${e.time < now && e.impact !== 'Holiday' ? 'opacity-50' : ''}">
+            <td class="px-3 py-2.5 whitespace-nowrap text-slate-300">${time}${wait}</td>
+            <td class="px-3 py-2.5 font-bold text-white">${esc(e.country)}</td>
+            <td class="px-3 py-2.5"><span role="img" aria-label="${esc(e.impact)} impact" title="${esc(e.impact)}" class="inline-block h-3 w-4 rounded-sm" style="background:${colour}"></span></td>
+            <td class="px-3 py-2.5 font-semibold text-white">${esc(e.title)}</td>
+            <td class="px-3 py-2.5 text-right text-slate-200">${esc(e.forecast) || '—'}</td>
+            <td class="px-3 py-2.5 text-right text-slate-400">${esc(e.previous) || '—'}</td>
+          </tr>`;
+      }).join('');
+    }
+    setInterval(() => { if (!$('tab-news').classList.contains('hidden')) loadNewsCalendar(); }, 60000);
+ 
+    // ==================== INIT ====================
+    window.addEventListener('load', () => {
+      localStorage.removeItem(SAVED_CREDS_KEY); // older versions stored the password as plain text
+ 
+      let active = null;
+      try { active = JSON.parse(localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY) || 'null'); } catch {}
+ 
+      if (auth) {
+        auth.onAuthStateChanged(user => {
+          if (user) {
+            const name = user.displayName || pendingName || user.email.split('@')[0];
+            pendingName = '';
+            activateUser({ id: user.uid, email: user.email, displayName: name });
+          } else if (!currentUser) {
+            if (active && active.id === 'demo') activateUser(active);
+            else if ($('authOverlay').classList.contains('hidden')) showAuthScreen();
+          }
+        });
+        return;
+      }
+      if (active && active.id && !isFirebaseConfigured) { activateUser(active); return; }
+      showAuthScreen();
+    });
+  })();
+  </script>
+</body>
+</html>
